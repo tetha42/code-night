@@ -19,6 +19,8 @@ body:has(.demo-banner:not([hidden])) .map-view { --saat-alt: calc(var(--pn-alt) 
 .hd-konum { bottom: calc(var(--saat-alt) + var(--saat-h, 128px) + 74px); }
 /* Seçili yol sayfası başlığın altında kalır; sığmazsa kendi içinde kayar */
 .map-view .map-side { max-height: calc(100% - var(--pn-top) - 96px - var(--saat-alt) - var(--saat-h, 128px) - 10px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Kısa ekranda sayfa haritanın yarısını geçmesin: seçilen yol üstte görünür kalır, sayfa kendi içinde kayar */
+@media (min-width: 901px) and (max-height: 820px) { .map-view .map-side { max-height: min(44%, calc(100% - var(--pn-top) - 96px - var(--saat-alt) - var(--saat-h, 128px) - 10px)); } }
 /* Uyarılar sağdaki düğme sütununa değmesin; yol seçiliyken yalnız başlık (sayaç) kalır */
 .map-view .hd-uyarilar { max-height: calc(100% - var(--pn-top) - var(--pn-alt) - 424px); }
 @media (min-width: 901px) {
