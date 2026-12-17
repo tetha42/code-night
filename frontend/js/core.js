@@ -154,6 +154,7 @@ export const api = {
   getWeather: yonlendir('getWeather'), // params: { ilce, saat } → hava kayıtları
   getRisk: yonlendir('getRisk'), // saat "07" → 30 yolun skoru, bileşenleri, etkin durumu
   getRoute: yonlendir('getRoute'), // { kaynak, arac, saat } → en yakın hastane | ULAŞILAMAZ
+  kaynakTuru: async () => ((await kaynak()) === sunucuApi ? 'sunucu' : 'demo'), // M3 karar ajanı: sunucu mu, tarayıcı içi demo mu
 };
 
 // =====================================================================

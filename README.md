@@ -156,6 +156,12 @@ Cevapta ayrıca `niyet`, `cozumleme` (saat, kaynak, araç, yöntem, varsayımlar
 ham sayıları), `adimlar` ve `izleme` alanları vardır. Rota dışında üç soru türü daha anlaşılır:
 "Y12 saat 5'te açık mı?", "Saat 7'de hangi yollar kapalı?", "Hangi köyler hastaneye ulaşamıyor?".
 
+**Arayüzden:** **Harita** sekmesinde sağ üstteki "Karar ajanı · Soru sor" düğmesi (kısayol `/`).
+Soru yazılır ya da örneklerden biri seçilir; cevap kartında rota çipleri, gerekçe, hava verisi
+rozeti, ajanın adımları ve ham JSON görünür, rota haritada vurgulanır. Panelde "Hava kesintisi
+benzetimi" anahtarı da vardır. Canlı demoda (sunucu yok) aynı çözümleyici ve gerekçe modülleri
+tarayıcıda çalışır; panel bunu "Tarayıcı içi demo" diye belirtir ve cevaplar sunucudakiyle aynıdır.
+
 **Hava kesintisini denemek (3.5):**
 
 ```bash

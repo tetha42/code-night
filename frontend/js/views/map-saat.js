@@ -16,6 +16,7 @@ const ADIM_MS = 1200; // oynatırken bir saat kaç ms
 const turkce = new Intl.Collator('tr');
 const hareketAz = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const haritaSekmesi = () => document.body.dataset.route === 'harita';
+let haber = () => {}; // M3: saat/rota değişince ajan panelini haberdar et (aşağıda kurulur)
 
 /**
  * kok: .map-view · k = { api, ctx, ciz(), vurgula(ids), yolGit(id), noktalaraUc(noktalar) } (map.js verir)
@@ -159,6 +160,7 @@ export function saatKur(kok, k) {
     seritBoya(serit, { mod: s.mod, saat: s.saat, oynuyor: !!s.oynuyor, hareketAz: hareketAz() });
     isiCiz();
     rotaSaat();
+    haber();
   }
 
   // ---- adres: ?saat=07&kaynak=K06&arac=4x4 (yalnız harita sekmesinde yazılır) ----
@@ -180,7 +182,8 @@ export function saatKur(kok, k) {
     if (q.arac === 'standart' || q.arac === '4x4') s.rota.arac = q.arac;
     if (h !== null) saatSec(h); else adresYaz();
     // Yerleşim sayfasından dönüşte sayfa vurgusu kalkar: etkin rota vurgusunu geri getir
-    if (!q.rota && s.rota.d.sonuc?.ulasilabilir) setTimeout(() => k.vurgula(s.rota.d.sonuc.yollar), 0);
+    const r = s.rota.d.sonuc;
+    if (!q.rota && r) setTimeout(() => k.vurgula(r.ulasilabilir ? r.yollar : r.engelleyen), 0);
   };
   window.addEventListener('hashchange', adresDinle);
 
@@ -237,6 +240,7 @@ export function saatKur(kok, k) {
     const kural = rotaKutu.querySelector('.hd-rota-kural');
     if (kural) kural.textContent = s.rota.arac === 'standart' ? 'Yalnız açık yollar.' : 'Açık + riskli yollar; riskli yol ×1,5.';
     rotaSaat();
+    haber();
   }
   const rotaSaat = () => {
     const el = rotaKutu.querySelector('[data-rota-alan="saat"]');
@@ -259,7 +263,7 @@ export function saatKur(kok, k) {
       const gorunen = grafaUygula(s.ham, s.onbellek.get(s.saat), s.saat) || s.ham;
       sonuc.adimlar = rotaAdimlari(sonuc, kaynak, gorunen?.kenarlar || [], ad);
       s.rota.d = { durum: 'tamam', sonuc, saat, arac, kaynakAd: ad[kaynak] || kaynak };
-      k.vurgula(sonuc.ulasilabilir ? sonuc.yollar : []);
+      k.vurgula(sonuc.ulasilabilir ? sonuc.yollar : sonuc.engelleyen); // ULAŞILAMAZ: önünü kesen yollar öne çıkar
       if (sonuc.ulasilabilir && !ayniRota(sonuc)) rotayaUc(sonuc.adimlar, oynarken);
     } catch (err) {
       if (no !== s.rota.no) return;
@@ -317,6 +321,43 @@ export function saatKur(kok, k) {
     adresYaz();
   });
 
+  // =====================================================================
+  // MODÜL 3 KARAR AJANI (map-ajan.js) — tek doğruluk kaynağı
+  // Ajan cevabının saati, köyü ve aracı BU panele yazılır: rota sorusunda haritadaki güzergâhı
+  // yine rota paneli hesaplar ve vurgular (ULAŞILAMAZ'da önünü kesen yollar); başka sorularda
+  // panelin rotası kaldırılır ki iki vurgu kaynağı kavga etmesin. Dinleyiciler saat/rota
+  // değişince haber alır (ajan kartı "harita artık başka saati gösteriyor" diyebilsin).
+  // =====================================================================
+  const dinleyiciler = new Set();
+  const durumOzeti = () => ({ mod: s.mod, saat: s.saat, kaynak: s.rota.kaynak, arac: s.rota.arac, rota: s.rota.d });
+  haber = () => dinleyiciler.forEach((f) => f(durumOzeti()));
+
+  function ajanaUy({ saat, kaynak = '', arac }) {
+    durdur();
+    sonUcus = ''; // yeni soru = açık istek: güzergâh aynı olsa da kamera ona gider
+    if (arac === 'standart' || arac === '4x4') s.rota.arac = arac;
+    if (kaynak) { s.rota.kaynak = kaynak; s.rota.acik = true; s.rota.d = { durum: 'yukleniyor' }; rotaDoldur(true); }
+    else if (s.rota.kaynak) rotaKaldir();
+    const h = saatNo(saat);
+    if (h !== null) saatSec(h); // saatlik moda geçer; köy varsa rotayı o hesaplar
+    else if (s.rota.kaynak) rotaHesapla();
+    adresYaz();
+  }
+
+  // Yolların uçları + yerleşimler → kamera kadrajı (oynatılırken ve şemada kımıldamaz)
+  function uc({ yollar = [], dugumler = [] } = {}) {
+    if (s.oynuyor || kok.classList.contains('is-sema')) return;
+    const byNode = new Map((s.ham?.dugumler || []).map((n) => [n.id, n]));
+    const kenar = new Map((s.ham?.kenarlar || []).map((e) => [String(e.id), e]));
+    const idler = [...dugumler, ...yollar.flatMap((id) => [kenar.get(id)?.baslangic, kenar.get(id)?.bitis])];
+    const noktalar = [...new Set(idler)].map((id) => byNode.get(id)).filter(Boolean).map((n) => [Number(n.lon), Number(n.lat)]);
+    if (noktalar.length) k.noktalaraUc(noktalar);
+  }
+
   seritGuncelle();
-  return { graf };
+  return {
+    graf, ajanaUy, uc, durum: durumOzeti,
+    yerAdi: (id) => (s.ham?.dugumler || []).find((n) => n.id === id)?.ad ?? null,
+    dinle: (f) => { dinleyiciler.add(f); return () => dinleyiciler.delete(f); },
+  };
 }

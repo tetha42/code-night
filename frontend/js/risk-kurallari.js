@@ -260,6 +260,8 @@ export function enYakinHastane(yerlesimler, yollar, kaynak, arac) {
     toplam_km: yuvarla(en.km),
     yollar: en.yollar,
     adimlar,
+    // Ulaşılabilen diğer hastaneler (ucuzdan pahalıya; backend/rotalar-m2.js ile aynı): "neden bu hastane?"
+    diger_hastaneler: siralama.slice(1).map((id) => ({ id, ad: yer.get(id)?.ad ?? id, maliyet: yuvarla(etiket.get(id).maliyet), yollar: etiket.get(id).yollar })),
   };
 }
 

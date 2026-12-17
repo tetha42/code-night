@@ -9,7 +9,7 @@ import {
   katmanDurumu, araclarGoster, konumIzle, semaHedef, svgOlcek, semaKlavye,
 } from './map-panels.js';
 import { glYukle, haritaKur } from './map-gl.js';
-import { saatKur } from './map-saat.js'; // M2: saat seçici + rota paneli (saatlik risk)
+import { saatKur } from './map-saat.js'; import { ajanKur } from './map-ajan.js'; // M2 saat + rota paneli · M3 karar ajanı
 
 // Diğer modüller (M2/M3 rota) tek yerden alabilsin diye yeniden dışa aktar
 export {
@@ -320,6 +320,7 @@ export async function mount(el, ctx = {}) {
   };
   panelOlaylari(kok, olay);
   const saat = saatKur(kok, { api, ctx, ciz: () => s.ham && ciz(), vurgula, yolGit, noktalaraUc: (n) => s.mod === 'harita' && lf?.noktalaraUc(n) });
+  ajanKur(kok, { api, saat, vurgula, yolGit }); // M3: doğal dilde soru paneli (map-ajan.js)
   konumIzle(kok, () => (s.mod === 'harita' ? lf : null));
 
   // ---- SVG olayları: tuvale bağlı (svg yeniden çizilse de dinleyici kalır); tekerlek ve klavye → map-panels.js ----
