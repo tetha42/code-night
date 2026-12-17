@@ -1,0 +1,53 @@
+# GitHub Pages canlı demo: frontend/ + data/ statik site olarak yayınlanır.
+# Sunucu olmadığı için uygulama kendiliğinden "demo modu"na geçer
+# (veriler tarayıcıda saklanır, bkz. frontend/js/demo-source.js).
+# Bir kez: Settings → Pages → Source = "GitHub Actions" seçilmeli.
+name: GitHub Pages (canlı demo)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Actions sekmesinden elle çalıştırma
+
+# Pages'e yayın için gereken izinler
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Aynı anda tek yayın; devam eden yayın yarıda kesilmez
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      # Site klasörü: index.html, css/, js/ ve yanında data/*.json
+      - name: Site klasörünü hazırla
+        run: |
+          mkdir -p _site
+          cp -r frontend/. _site/
+          mkdir -p _site/data
+          cp data/*.json _site/data/
+          touch _site/.nojekyll
+          find _site -type f | sort
+
+      - name: Pages ayarları
+        uses: actions/configure-pages@v5
+
+      - name: Siteyi paketle
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Yayınla
+        id: deployment
+        uses: actions/deploy-pages@v4

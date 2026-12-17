@@ -1,5 +1,6 @@
 // core.js — Uygulamanın ortak çekirdeği. İki bölümden oluşur:
-//   1) API katmanı: backend'e (/api) giden TÜM istekler buradan geçer.
+//   1) API katmanı: TÜM veri istekleri buradan geçer. Açılışta bir kez
+//      veri kaynağı seçilir: backend varsa o, yoksa tarayıcıdaki demo kaynağı.
 //   2) UI yardımcıları: HTML kaçışı, durum rozeti, bildirim, durum değiştirme penceresi.
 // Ekranlar (views) bu dosyayı doğrudan içe aktarmaz; app.js onlara
 // ctx.api ve ctx.ui olarak bu bölümleri verir.
@@ -8,7 +9,9 @@
 // 1) API KATMANI
 // =====================================================================
 
-const BASE = '/api'; // backend aynı adresten servis ediyor
+// GÖRELİ adres ("/api" değil): site bir alt yolda (/<repo>/) yayınlansa da
+// istek sayfanın yanındaki api/ adresine gider. Backend'de bu yine /api olur.
+const BASE = 'api';
 
 // Sunucudan gelen hatayı taşıyan özel hata tipi.
 // .status = HTTP kodu (0 = ağ hatası), .kod = makine kodu, .message = Türkçe mesaj
@@ -61,8 +64,8 @@ function query(params = {}) {
 
 const enc = encodeURIComponent;
 
-// Ekranların kullandığı API fonksiyonları (ctx.api)
-export const api = {
+// Gerçek backend'e giden API fonksiyonları
+const sunucuApi = {
   // Harita için tüm düğüm ve kenarlar: { dugumler, kenarlar }
   getGraph: () => request('/graf'),
 
@@ -94,6 +97,56 @@ export const api = {
 
   // Tüm yolların durum geçmişi (en yeni üstte)
   getAllHistory: () => request('/gecmis'),
+};
+
+// ---------------------------------------------------------------------
+// Veri kaynağı seçimi (açılışta bir kez)
+// api/health {ok:true} dönerse backend kullanılır (eskisi gibi).
+// Cevap yoksa / 404 ise (ör. GitHub Pages) demo kaynağı yüklenir.
+// ---------------------------------------------------------------------
+
+// Backend ayakta mı? Kısa süre bekler; cevap gelmezse "yok" sayar.
+async function backendVarMi() {
+  const iptal = new AbortController();
+  const zamanlayici = setTimeout(() => iptal.abort(), 2000);
+  try {
+    const res = await fetch(`${BASE}/health`, { signal: iptal.signal, cache: 'no-store' });
+    if (!res.ok) return false;
+    const govde = await res.json();
+    return govde?.ok === true;
+  } catch {
+    return false; // ağ hatası, zaman aşımı veya JSON değil
+  } finally {
+    clearTimeout(zamanlayici);
+  }
+}
+
+async function kaynakSec() {
+  if (await backendVarMi()) return sunucuApi;
+  // Demo dosyası sadece gerektiğinde yüklenir; ApiError'ı ona biz veririz
+  const demo = await import('./demo-source.js');
+  demo.demoBildirimiGoster();
+  return demo.demoKaynagi(ApiError);
+}
+
+let kaynakSozu = null; // seçim sonucu (Promise) burada saklanır, tekrar sorulmaz
+const kaynak = () => (kaynakSozu ??= kaynakSec());
+
+// Seçilen kaynağın aynı adlı fonksiyonunu çağırır
+const yonlendir = (ad) => async (...args) => (await kaynak())[ad](...args);
+
+// Ekranların kullandığı API fonksiyonları (ctx.api). İmzalar ve dönen veriler
+// iki kaynakta da aynıdır; ekranlar hangisinin çalıştığını bilmez.
+export const api = {
+  getGraph: yonlendir('getGraph'), // { dugumler, kenarlar }
+  getMeta: yonlendir('getMeta'), // { ilceler, durumlar, tipler, hava_bolgeleri }
+  listSettlements: yonlendir('listSettlements'), // params: { ilce, tur, sirala, yon }
+  getSettlement: yonlendir('getSettlement'), // + bagli_yollar, komsular (yoksa 404)
+  listRoads: yonlendir('listRoads'), // params: { durum, tip, hava_bolgesi }
+  getRoad: yonlendir('getRoad'), // tek yol (yoksa 404)
+  setRoadStatus: yonlendir('setRoadStatus'), // { yol, gecmis_kaydi }; 400/404
+  getRoadHistory: yonlendir('getRoadHistory'), // en yeni üstte
+  getAllHistory: yonlendir('getAllHistory'), // en yeni üstte, uç adlarıyla
 };
 
 // =====================================================================

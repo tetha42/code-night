@@ -119,6 +119,20 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
   font-weight: 500;
 }
 
+/* Demo modu bildirimi (GitHub Pages, sunucu yok): küçük ve sakin bir şerit */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px 20px;
+  background: var(--surface);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
 /* ---------- Sayfa düzeni ---------- */
 .container { max-width: 1200px; margin: 0 auto; padding: 20px; outline: none; }
 .page-head { margin-bottom: 16px; }
