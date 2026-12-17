@@ -7,7 +7,7 @@
 
 import { DURUM_ETIKET, kacis } from './map-geo.js';
 import {
-  geometriHazir, ortaNokta, renkler, stilKur, yolGeoJson, opaklik, kadrajHesapla,
+  geometriHazir, rozetYeri, renkler, stilKur, yolGeoJson, opaklik, kadrajHesapla,
   YOL_KATMAN, AKIS_ADIM, UYDU_BOYA, ABARTI, etiketleriYerlestir,
 } from './map-gl-stil.js';
 
@@ -166,9 +166,9 @@ export function haritaKur(ml, kap, olaylar) {
   }
 
   // Kullanıcı elle oynatana kadar pencere boyutu değişince yeniden sığdır
-  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) {
-    map.on(ad, (e) => { if (e.originalEvent) elle = true; });
-  }
+  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) map.on(ad, (e) => { if (e.originalEvent) elle = true; });
+  // Rozet, yana kaymış çizgisinin üstünde kalsın: kayma piksel olduğundan yeri yakınlıkla değişir
+  map.on('zoom', () => { for (const z of rozetler) z.m.setLngLat(z.yer(map.getZoom())); });
   map.on('resize', () => { if (!elle && !ilkUcus) sigdir(0); });
   /** Kamera merkezi ve yakınlık (HUD'daki küçük koordinat göstergesi için) */
   const konum = () => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng, zoom: map.getZoom() }; };
@@ -216,9 +216,9 @@ export function haritaKur(ml, kap, olaylar) {
     const e = kenarlar[id] || {};
     el.setAttribute('aria-label', `${id}: ${e.baslangic_ad || ''} – ${e.bitis_ad || ''}, ${DURUM_ETIKET[durum]}`);
     el.addEventListener('click', (ev) => { ev.stopPropagation(); olaylar.yolSec(id); });
-    const [lat, lon] = ortaNokta(f.geometry.coordinates.map(([x, y]) => [y, x]));
-    const m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: '0.3' }).setLngLat([lon, lat]).addTo(map);
-    return { id, el, m };
+    const yer = rozetYeri(f);
+    const m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: '0.3' }).setLngLat(yer(map.getZoom())).addTo(map);
+    return { id, el, m, yer };
   }
 
   // Ad yerleşimi (çakışma önleme) → map-gl-stil.js

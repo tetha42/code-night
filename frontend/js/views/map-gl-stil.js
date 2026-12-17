@@ -20,20 +20,48 @@ export function geometriHazir() {
 /** Güzergâh yaklaşık mı? (gerçek yol bulunamadı ya da dosyada yok → düz çizgi) */
 export const yaklasikMi = (id, cizgi) => yaklasikListe.includes(id) || cizgi.length < 3;
 
-/** Çizginin uzunluğa göre tam ortası [lat, lon] (durum işareti buraya konur) */
-export function ortaNokta(latlngs) {
+/** Çizginin uzunluğa göre tam ortası: { nokta: [lat, lon], a, b } (a→b = ortanın düştüğü parça) */
+function ortaBul(latlngs) {
   const k = Math.cos((latlngs[0][0] * Math.PI) / 180); // boylam düzeltmesi
   const parca = latlngs.slice(1).map((p, i) => Math.hypot(p[0] - latlngs[i][0], (p[1] - latlngs[i][1]) * k));
   let kalan = parca.reduce((x, y) => x + y, 0) / 2;
   for (let i = 0; i < parca.length; i++) {
+    const [a, b] = [latlngs[i], latlngs[i + 1]];
     if (kalan <= parca[i]) {
       const t = parca[i] ? kalan / parca[i] : 0;
-      const [a, b] = [latlngs[i], latlngs[i + 1]];
-      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      return { nokta: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], a, b };
     }
     kalan -= parca[i];
   }
-  return latlngs[latlngs.length - 1];
+  const n = latlngs.length;
+  return { nokta: latlngs[n - 1], a: latlngs[Math.max(0, n - 2)], b: latlngs[n - 1] };
+}
+
+
+// Yana kaymanın yakınlığa göre çarpanı: [yakınlık, çarpan]. Hem çizgi katmanları hem rozet bunu kullanır.
+const KAY_DURAK = [[8, 0.7], [11, 1], [15, 1.5]];
+function kayCarpan(z) {
+  if (z <= KAY_DURAK[0][0]) return KAY_DURAK[0][1];
+  for (let i = 1; i < KAY_DURAK.length; i++) {
+    const [z0, c0] = KAY_DURAK[i - 1], [z1, c1] = KAY_DURAK[i];
+    if (z <= z1) return c0 + ((c1 - c0) * (z - z0)) / (z1 - z0);
+  }
+  return KAY_DURAK[KAY_DURAK.length - 1][1];
+}
+
+/**
+ * Durum rozetinin yeri: yolun ortası, çizgiyle aynı yana kaymış (rozet kendi çizgisinin üstünde dursun).
+ * Kayma ekran pikselidir; o yakınlıktaki metre karşılığı kadar çizgi yönünün sağına gidilir.
+ * Döner: (yakınlık) → [lon, lat]
+ */
+export function rozetYeri(f) {
+  const { nokta: [lat, lon], a, b } = ortaBul(f.geometry.coordinates.map(([x, y]) => [y, x]));
+  const kay = f.properties.kay || 0, k = Math.cos((lat * Math.PI) / 180);
+  const dx = (b[1] - a[1]) * k, dy = b[0] - a[0], boy = Math.hypot(dx, dy) || 1; // doğu, kuzey
+  return (z) => {
+    const m = (kay * kayCarpan(z) * 40075016.686 * k) / (512 * 2 ** z); // px → metre
+    return [lon + ((dy / boy) * m) / (111320 * k), lat - ((dx / boy) * m) / 111320];
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +276,7 @@ export const YOL_KATMAN = [
 
 function yolKatmanlari(r) {
   // Her katman aynı yana kayar (kasa, çekirdek, seçim, dokunma alanı); yakınlaştıkça kayma da büyür
-  const kay = ['interpolate', ['linear'], ['zoom'], 8, ['*', ['get', 'kay'], 0.7], 11, ['get', 'kay'], 15, ['*', ['get', 'kay'], 1.5]];
+  const kay = ['interpolate', ['linear'], ['zoom'], ...KAY_DURAK.flatMap(([z, c]) => [z, ['*', ['get', 'kay'], c]])];
   const cizgi = (id, layout, paint) => ({ id, type: 'line', source: 'yollar', layout: { ...yuvarlak, ...layout }, paint: { ...paint, 'line-offset': kay } });
   return [
     // Yumuşak dış parıltı: durum renginde, bulanık, çok hafif
