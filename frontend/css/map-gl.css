@@ -1,0 +1,189 @@
+/* Kış Kalkanı — Gerçek harita (MapLibre GL, 3B arazi): tuval, kenar kararması,
+   yerleşim işaretleri, yol rozetleri, kaynak yazısı.
+   İşaretler haritanın parçasıdır → camsız; ince çizgi, koyu haleli açık yazı.
+   MapLibre CSS'i CDN'den sonra yüklenir; ezmek için seçiciler .map-view ile başlar.
+   Not: MapLibre işaretin kök öğesine "transform" yazar → animasyonlar yalnız iç öğelerde. */
+
+/* MapLibre kutuya "position: relative" yazar; sahne kutusu tam ekran kalsın (map.css: inset 0) */
+.map-view .map-lf.maplibregl-map { position: absolute; }
+.map-view .maplibregl-map {
+  background: var(--bg, #05070a);
+  font: inherit;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.map-view .maplibregl-canvas { outline: none; }
+
+/* Kenar kararması: üstte ve köşelerde hafif karanlık → paneller her zaman okunur,
+   ortadaki arazi sahne gibi aydınlık kalır. Tıklamayı engellemez. */
+.map-view .gl-perde {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(3, 5, 8, 0.55), rgba(3, 5, 8, 0) 24%),
+    linear-gradient(0deg, rgba(3, 5, 8, 0.45), rgba(3, 5, 8, 0) 20%),
+    radial-gradient(130% 100% at 58% 46%, rgba(3, 5, 8, 0) 52%, rgba(3, 5, 8, 0.55));
+}
+
+/* ---------- Yerleşimler ---------- */
+/* Kök: 36 px görünmez dokunma alanı; görünen işaret ortada */
+.map-view .gl-yer {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--dur, 0.26s) var(--ease, ease);
+}
+.map-view .gl-im {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  transition: transform var(--dur-fast, 0.2s) var(--ease, ease), box-shadow var(--dur-fast, 0.2s) var(--ease, ease);
+}
+
+/* Hastane (ilçe merkezi): ince açık halka, koyu iç, "H" */
+.map-view .gl-merkez .gl-im {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid rgba(232, 246, 255, 0.95);
+  background: rgba(4, 8, 12, 0.78);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.35), 0 0 16px rgba(111, 227, 255, 0.28);
+}
+.map-view .gl-merkez .gl-im b {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #f2fbff;
+  letter-spacing: 0;
+}
+
+/* Köy: küçük açık nokta, koyu kenar */
+.map-view .gl-koy .gl-im {
+  width: 9px;
+  height: 9px;
+  background: #e8f1f5;
+  border: 2px solid #05080b;
+  box-shadow: 0 0 0 2.5px rgba(232, 241, 245, 0.16);
+}
+
+.map-view .gl-yer:hover .gl-im { transform: scale(1.15); }
+.map-view .gl-yer:focus-visible .gl-im {
+  box-shadow: 0 0 0 2px var(--bg, #05070a), 0 0 0 4px var(--hud-accent, #6fe3ff);
+}
+
+/* Yerleşim adı: koyu hale, her zeminde okunur. Yön JS'te seçilir (data-yon) */
+.map-view .gl-ad {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 11px);
+  transform: translateY(-50%);
+  white-space: nowrap;
+  pointer-events: none; /* altındaki yola dokunmayı engellemesin */
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: rgba(232, 241, 245, 0.92);
+  text-shadow: 0 0 2px #000, 0 0 4px rgba(0, 0, 0, 0.95), 0 0 9px rgba(0, 0, 0, 0.7), 0 1px 1px #000;
+}
+.map-view .gl-merkez .gl-ad {
+  left: calc(50% + 19px);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f4fbff;
+}
+.map-view .gl-yer[data-yon="sol"] .gl-ad { left: auto; right: calc(50% + 11px); }
+.map-view .gl-merkez[data-yon="sol"] .gl-ad { right: calc(50% + 19px); }
+.map-view .gl-yer[data-yon="ust"] .gl-ad,
+.map-view .gl-yer[data-yon="alt"] .gl-ad { left: 50%; right: auto; transform: translateX(-50%); }
+.map-view .gl-yer[data-yon="ust"] .gl-ad { top: auto; bottom: calc(50% + 9px); }
+.map-view .gl-yer[data-yon="alt"] .gl-ad { top: calc(50% + 9px); }
+.map-view .gl-merkez[data-yon="ust"] .gl-ad { bottom: calc(50% + 17px); }
+.map-view .gl-merkez[data-yon="alt"] .gl-ad { top: calc(50% + 17px); }
+.map-view .gl-ad.ad-gizli { visibility: hidden; }
+
+/* Rota varken rotaya değmeyen yerleşim ve rozetler soluk */
+.map-view .gl-yer.is-soluk,
+.map-view .gl-rozet.is-soluk { opacity: 0.35; }
+
+/* Hastaneye ulaşamayan köy: yavaş kırmızı nabız halkası + kırmızı nokta */
+.map-view .gl-yer.is-izole .gl-im { background: var(--c-kapali, #ff4d4f); }
+.map-view .gl-yer.is-izole .gl-im::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--c-kapali, #ff4d4f);
+  opacity: 0;
+  animation: gl-nabiz 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.map-view .gl-yer.is-izole .gl-ad { color: #ffd2d2; }
+@keyframes gl-nabiz {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  70% { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* ---------- Yol rozetleri: riskli "!", kapalı "✕" (durum yalnız renkle verilmez) ---------- */
+/* Konumu MapLibre verir (position: absolute + transform); burada "position" yazılmaz */
+.map-view .gl-rozet {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(4, 8, 12, 0.85);
+  font: 800 10px/1 var(--hud-sans, system-ui, sans-serif);
+  color: #120404;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.28);
+}
+.map-view .gl-rozet::before { content: ""; position: absolute; inset: -15px; border-radius: 50%; } /* 48 px dokunma alanı */
+.map-view .gl-rozet.r-kapali { background: var(--c-kapali, #ff4d4f); }
+.map-view .gl-rozet.r-riskli { background: var(--c-riskli, #ffb020); color: #1a1000; }
+.map-view .gl-rozet[hidden] { display: none; }
+.map-view .gl-rozet:focus { outline: none; }
+.map-view .gl-rozet:focus-visible { box-shadow: 0 0 0 2px var(--bg, #05070a), 0 0 0 4px var(--hud-accent, #6fe3ff); }
+
+/* ---------- Kaynak yazısı: sağ altta küçük ve soluk; MapLibre'nin diğer düğmeleri yok ---------- */
+.map-view .maplibregl-ctrl-bottom-right { z-index: 1; }
+.map-view .maplibregl-ctrl-attrib {
+  margin: 0 8px 4px 0 !important;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: rgba(5, 8, 11, 0.55);
+  color: rgba(147, 167, 177, 0.85);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.map-view .maplibregl-ctrl-attrib a { color: rgba(200, 220, 230, 0.85); text-decoration: none; }
+.map-view .maplibregl-ctrl-attrib a:hover { text-decoration: underline; }
+.map-view .maplibregl-ctrl-attrib-button { display: none; }
+.map-view .maplibregl-ctrl-top-left,
+.map-view .maplibregl-ctrl-top-right,
+.map-view .maplibregl-ctrl-bottom-left { display: none; }
+
+/* Dar ekran: kaynak yazısı tek satır, taşan kısmı kısaltılır */
+@media (max-width: 600px) {
+  .map-view .maplibregl-ctrl-attrib {
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 9px;
+  }
+  .map-view .gl-ad { font-size: 11px; }
+}
+
+/* Hareket azaltma: nabız durur, yerine sabit halka */
+@media (prefers-reduced-motion: reduce) {
+  .map-view .gl-yer.is-izole .gl-im::after { animation: none; opacity: 0.8; transform: scale(1.4); }
+  .map-view .gl-im { transition: none; }
+}

@@ -4,58 +4,117 @@
 //   2) Her ekrana ortak bağlamı (ctx) verir: { api, ui, navigate, params, query, setQuery }
 //   3) Üst bardaki yol durumu özetini (Açık / Riskli / Kapalı sayıları) günceller.
 //   4) Sunucu bağlantısı yoksa üstte uyarı şeridi gösterir.
+//   5) <body data-route="..."> işaretini günceller (CSS düzeni buna bakar:
+//      "harita" rotasında göstergeler, diğerlerinde haritanın üstünde cam sayfalar).
+//   6) Kalıcı harita sahnesi (#stage): harita bir kez kurulur, bütün sekmelerde
+//      arkada yaşar; sayfalar ona yalnız "nereye bak" der (odak).
 
 import { api, ui as baseUi } from './core.js';
 
 const app = document.getElementById('app');
 const ozetKutusu = document.getElementById('status-summary');
 const uyariKutusu = document.getElementById('conn-banner');
+const sahneKutu = document.getElementById('stage');
 
 // ---------------------------------------------------------------------
-// Ortak UI: durum penceresi kaydedince üst bardaki özet de yenilensin diye
-// openStatusDialog'u sarmalıyoruz. Harita ekranı da bu sürümü alır.
+// Ortak UI: durum penceresi kaydedince üst bardaki özet ve arkadaki harita da
+// yenilensin diye openStatusDialog'u sarmalıyoruz. Harita ekranı da bu sürümü alır.
 // ---------------------------------------------------------------------
 const ui = {
   ...baseUi,
   openStatusDialog(road, onSaved) {
     return baseUi.openStatusDialog(road, (sonuc) => {
       ozetYenile();
+      sahne?.refresh?.(); // renkler her sayfada güncel kalsın
       if (onSaved) onSaved(sonuc);
     });
   },
+  segmented,
+  bindSegments,
+  syncSegments,
 };
+
+// ---------------------------------------------------------------------
+// BÖLMELİ SEÇİM (≤ 4 seçenek: durum, tip, tür, sıralama)
+// Asıl değer gizli bir <select>'te durur; düğmeler onu değiştirip 'change'
+// olayı yollar. Böylece ekranların FormData / change mantığı aynı kalır.
+// ---------------------------------------------------------------------
+
+// HTML üretir. secenek: { name, label, values, selected, labels, empty, glyph }
+// empty = null ise "Tümü" düğmesi olmaz; glyph = true ise durum işareti eklenir.
+function segmented({ name, label, values, selected = '', labels = {}, empty = 'Tümü', glyph = false, icons = {} }) {
+  const esc = baseUi.escapeHtml;
+  const degerler = (empty === null ? [] : ['']).concat(values || []);
+  const dugmeler = degerler.map((v) => {
+    const etiket = v === '' ? empty : (labels[v] || v);
+    const isaret = glyph && v ? `<span class="dot dot-${esc(v)}" aria-hidden="true"></span>` : '';
+    const ikon = icons[v] ? `<span class="seg-ikon" aria-hidden="true">${icons[v]}</span>` : '';
+    return `<button type="button" class="seg-btn" data-seg="${esc(name)}" data-val="${esc(v)}"
+      aria-pressed="${v === selected}">${isaret}${ikon}<span class="seg-txt">${esc(etiket)}</span></button>`;
+  }).join('');
+  return `
+    <div class="filter-group">
+      <span class="hud-label" id="seg-${esc(name)}">${esc(label)}</span>
+      <div class="seg" role="group" aria-labelledby="seg-${esc(name)}">
+        <select name="${esc(name)}" hidden tabindex="-1">${baseUi.options(values, selected, labels, empty)}</select>
+        ${dugmeler}
+      </div>
+    </div>`;
+}
+
+// Düğmeye basınca gizli select'i güncelle ve formun change olayını tetikle
+function bindSegments(form) {
+  form.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !form.contains(btn)) return;
+    const sec = form.elements[btn.dataset.seg];
+    if (!sec || sec.value === btn.dataset.val) return;
+    sec.value = btn.dataset.val;
+    sec.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  syncSegments(form);
+}
+
+// Seçili düğmeyi select'in güncel değerine göre işaretle (her yüklemede çağrılır)
+function syncSegments(form) {
+  form.querySelectorAll('.seg-btn').forEach((btn) => {
+    const sec = form.elements[btn.dataset.seg];
+    btn.setAttribute('aria-pressed', String(!!sec && sec.value === btn.dataset.val));
+  });
+}
 
 // ---------------------------------------------------------------------
 // ROTA TABLOSU
 // pattern: adres deseni (:id → params.id)
 // load:    ekran modülünü gerektiğinde yükler (dinamik import)
 // mount:   modülün hangi fonksiyonu çağrılacak
+// name:    rota adı → body[data-route] (harita, yerlesimler, yerlesim, yollar, yol, gecmis)
 // tab:     üst menüde hangi sekme aktif olacak
 // title:   tarayıcı sekmesi başlığı
 // ---------------------------------------------------------------------
 const ROUTES = [
   {
-    pattern: '/harita', tab: 'harita', title: 'Harita', optional: true,
-    load: () => import('./views/map.js'), mount: 'mount',
+    // Harita #app'e çizilmez: kalıcı sahnede yaşar (aşağıda "KALICI HARİTA SAHNESİ")
+    pattern: '/harita', name: 'harita', tab: 'harita', title: 'Harita', sahne: true,
   },
   {
-    pattern: '/yerlesimler', tab: 'yerlesimler', title: 'Yerleşimler',
+    pattern: '/yerlesimler', name: 'yerlesimler', tab: 'yerlesimler', title: 'Yerleşimler',
     load: () => import('./views/settlements.js'), mount: 'mountList',
   },
   {
-    pattern: '/yerlesim/:id', tab: 'yerlesimler', title: 'Yerleşim detayı',
+    pattern: '/yerlesim/:id', name: 'yerlesim', tab: 'yerlesimler', title: 'Yerleşim detayı',
     load: () => import('./views/settlements.js'), mount: 'mountDetail',
   },
   {
-    pattern: '/yollar', tab: 'yollar', title: 'Yollar',
+    pattern: '/yollar', name: 'yollar', tab: 'yollar', title: 'Yollar',
     load: () => import('./views/roads.js'), mount: 'mountList',
   },
   {
-    pattern: '/yol/:id', tab: 'yollar', title: 'Yol detayı',
+    pattern: '/yol/:id', name: 'yol', tab: 'yollar', title: 'Yol detayı',
     load: () => import('./views/roads.js'), mount: 'mountDetail',
   },
   {
-    pattern: '/gecmis', tab: 'gecmis', title: 'Geçmiş',
+    pattern: '/gecmis', name: 'gecmis', tab: 'gecmis', title: 'Geçmiş',
     load: () => import('./views/roads.js'), mount: 'mountHistory',
   },
 ];
@@ -114,6 +173,12 @@ function setActiveTab(tab) {
   });
 }
 
+// Sayfa düzeni işareti: <body data-route="yollar"> vb.
+// Harita ekranı (map*.js / map*.css) da bu işarete güvenir.
+function setRouteMark(ad) {
+  document.body.dataset.route = ad || 'bulunamadi';
+}
+
 // ---------------------------------------------------------------------
 // EKRAN ÇİZİMİ
 // ---------------------------------------------------------------------
@@ -127,9 +192,13 @@ async function render() {
   const { path, query } = parseHash();
   const m = match(path);
 
+  // Arkadaki harita bu rotaya göre bakar (yol detayı → o yol, listeler → tüm ağ)
+  sahneyeBildir(m?.route.name, m?.params || {}, query);
+
   // Bilinmeyen adres → bulunamadı ekranı
   if (!m) {
     setActiveTab(null);
+    setRouteMark(null);
     document.title = 'Bulunamadı — Kış Kalkanı';
     app.innerHTML = `
       <div class="state state-error" role="alert"><div>
@@ -140,7 +209,19 @@ async function render() {
   }
 
   setActiveTab(m.route.tab);
+  setRouteMark(m.route.name);
   document.title = `${m.route.title} — Kış Kalkanı`;
+
+  // Harita sekmesi: sayfa kutusu boşalır, arkadaki sahnenin göstergeleri belirir (CSS)
+  if (m.route.sahne) {
+    app.replaceChildren();
+    if (!(await sahneKur()) && guncelMi()) {
+      // Harita modülü açılamadıysa uygulamanın geri kalanı yine çalışsın
+      app.innerHTML = `<div class="state">Harita görünümü şu an açılamadı.
+        <a href="#/yollar">Yol listesine</a> veya <a href="#/yerlesimler">yerleşimlere</a> gidin.</div>`;
+    }
+    return;
+  }
   app.innerHTML = ui.loadingHtml();
 
   // 1) Ekran modülünü yükle
@@ -150,11 +231,7 @@ async function render() {
   } catch (err) {
     if (!guncelMi()) return;
     console.error(err);
-    app.innerHTML = m.route.optional
-      // Harita modülü henüz yoksa uygulamanın geri kalanı yine çalışsın
-      ? `<div class="state">Harita görünümü henüz hazır değil.
-           <a href="#/yollar">Yol listesine</a> veya <a href="#/yerlesimler">yerleşimlere</a> gidin.</div>`
-      : ui.errorHtml(err);
+    app.innerHTML = ui.errorHtml(err);
     return;
   }
   if (!guncelMi()) return;
@@ -170,6 +247,7 @@ async function render() {
   el.className = `view view-${m.route.tab}`;
   app.replaceChildren(el);
   window.scrollTo(0, 0);
+  app.scrollTop = 0; // geniş ekranda sayfa kendi kutusunda kayar (harita kımıldamaz)
   // Klavye/ekran okuyucu kullanıcıları için odağı yeni içeriğe taşı
   app.focus({ preventScroll: true });
 
@@ -183,6 +261,50 @@ async function render() {
     el.innerHTML = ui.errorHtml(err);
     if (err?.status === 0) baglantiUyarisi(true);
   }
+}
+
+// ---------------------------------------------------------------------
+// KALICI HARİTA SAHNESİ
+// map.js bir kez #stage içine kurulur ve hiç kaldırılmaz (kutu DOM'da kaldıkça
+// map-gl.js haritayı kapatmaz). Harita sekmesinde göstergeleri görünür; diğer
+// sekmelerde göstergeler solar, harita cam sayfaların arkasında döner ve dokunmaya
+// kapanır (inert). Rota değişince sahneye yalnız "nereye bak" söylenir: odak().
+// ---------------------------------------------------------------------
+
+let sahne = null; // map.js mount() dönüşü: { odak, refresh, highlightPath, ... }
+let sahneSozu = null; // kurulum bir kez yapılır
+let sahneIstek = null; // en son istenen odak (sahne hazır olmadan gelebilir)
+
+// Rota → sahne odağı. Harita sekmesinde adresteki sorgu (?yol=Y05 …) uygulanır.
+function sahneyeBildir(ad, params, query) {
+  sahneIstek = ad === 'harita' ? { sorgu: query }
+    : ad === 'yol' ? { yol: params.id }
+      : ad === 'yerlesim' ? { yerlesim: params.id } : {};
+  if (sahneKutu) sahneKutu.inert = ad !== 'harita'; // sayfadayken klavye/fare haritaya gitmez
+  sahne?.odak?.(sahneIstek);
+  sahneKur();
+}
+
+// İlk çağrıda map.js'i yükleyip kurar; başarılıysa true döner (sonrakilerde aynı söz)
+function sahneKur() {
+  if (sahneSozu) return sahneSozu;
+  if (!sahneKutu) return Promise.resolve(false);
+  const ilk = sahneIstek;
+  sahneSozu = import('./views/map.js')
+    // Harita sekmesiyle açıldıysa sorgu kuruluşta uygulanır (map.js ?yol= ile uçar)
+    .then((mod) => mod.mount(sahneKutu, { api, ui, navigate, params: {}, query: ilk?.sorgu || {}, setQuery }))
+    .then((d) => {
+      sahne = d || null;
+      // Kurulum sürerken başka sayfaya geçildiyse ya da sayfayla açıldıysa son odağı uygula
+      if (sahneIstek && (sahneIstek !== ilk || !ilk.sorgu)) sahne?.odak?.(sahneIstek);
+      return true;
+    })
+    .catch((err) => {
+      console.error(err);
+      document.body.dataset.sahne = 'yok'; // CSS: sayfalar düz koyu zeminde kalır
+      return false;
+    });
+  return sahneSozu;
 }
 
 // ---------------------------------------------------------------------
@@ -200,7 +322,8 @@ async function ozetYenile() {
     ozetKutusu.innerHTML = ui.DURUMLAR.map((d) => `
       <a class="summary-chip summary-${d}" href="#/yollar?durum=${d}"
          title="${ui.DURUM_ETIKET[d]} yolları listele">
-        <span class="dot" aria-hidden="true"></span><strong>${sayilar[d]}</strong> ${ui.DURUM_ETIKET[d]}
+        <span class="dot" aria-hidden="true"></span><strong>${sayilar[d]}</strong>
+        <span class="summary-label">${ui.DURUM_ETIKET[d]}</span>
       </a>`).join('');
     ozetKutusu.hidden = false;
     baglantiUyarisi(false);
@@ -234,6 +357,26 @@ uyariKutusu?.addEventListener('click', (e) => {
 });
 
 // ---------------------------------------------------------------------
+// YEREL SAAT: üst barda SS:DD:ss, her saniye (ekran okuyucudan gizli)
+// ---------------------------------------------------------------------
+
+function saatBaslat() {
+  const saat = document.getElementById('hud-clock');
+  const yazi = saat?.querySelector('.hud-clock-t');
+  if (!yazi) return;
+  const iki = (n) => String(n).padStart(2, '0');
+  const tik = () => {
+    const d = new Date();
+    const metin = `${iki(d.getHours())}:${iki(d.getMinutes())}:${iki(d.getSeconds())}`;
+    yazi.textContent = metin;
+    saat.setAttribute('datetime', metin);
+    // Bir sonraki tam saniyeye hizala (kayma olmasın)
+    setTimeout(tik, 1000 - (Date.now() % 1000) + 5);
+  };
+  tik();
+}
+
+// ---------------------------------------------------------------------
 // BAŞLAT
 // ---------------------------------------------------------------------
 
@@ -242,8 +385,12 @@ window.addEventListener('hashchange', render);
 // Adres boşsa varsayılan ekrana yönlendir (geçmişe yeni kayıt eklemeden)
 if (!location.hash) history.replaceState(null, '', `#${VARSAYILAN}`);
 
+// İlk boyamadan önce düzen işaretini koy (harita ↔ liste düzeni sıçramasın)
+setRouteMark(match(parseHash().path)?.route.name);
+
 render();
 ozetYenile();
+saatBaslat();
 
 // Başka sekmede/ekipte yapılan değişiklikler için özeti 60 sn'de bir tazele
 setInterval(() => {

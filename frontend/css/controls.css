@@ -1,0 +1,146 @@
+/* controls.css — Kontroller: filtre araç çubuğu, bölmeli seçim (segmented),
+   form alanları, sonuç göstergesi ve butonlar. style.css'ten sonra yüklenir. */
+
+/* ---------- Filtre araç çubuğu: tek ince gösterge şeridi ---------- */
+.filters {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  padding: 10px 10px 10px 20px;
+  border-radius: var(--hud-r);
+  background: var(--hud-panel);
+  -webkit-backdrop-filter: var(--hud-blur);
+  backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-line);
+  box-shadow: var(--hud-highlight);
+}
+.filters::before { content: ""; position: absolute; inset: -4px; pointer-events: none; background: var(--hud-ticks); }
+.filter-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.filters .btn { margin-left: auto; }
+
+/* Bölmeli seçim (≤ 4 seçenek): düğmeler gizli <select>'i değiştirir */
+.seg { display: inline-flex; border: 1px solid var(--hud-line); border-radius: var(--hud-r-sm); overflow: hidden; }
+.seg-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--hud-dim);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--hud-line-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.seg-btn:first-of-type { border-left: 0; }
+.seg-btn:hover { color: var(--hud-ink); background: var(--fill); }
+.seg-btn:active { background: var(--hud-press); }
+.seg-btn[aria-pressed="true"] { color: var(--hud-ink); background: var(--segment-selected); }
+.seg-btn[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 14px;
+  height: 2px;
+  margin-left: -7px;
+  background: var(--hud-accent);
+}
+.seg-btn:focus-visible { outline-offset: -3px; }
+
+/* Form alanları: koyu, saç teli kenar */
+select, input:not([type=radio]):not([type=checkbox]), textarea {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--hud-ink);
+  background-color: rgba(160, 220, 255, 0.03);
+  border: 1px solid var(--hud-line);
+  border-radius: var(--hud-r-sm);
+  padding: 0 14px;
+  height: var(--tap);
+  min-width: 180px;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+select:hover, input:not([type=radio]):not([type=checkbox]):hover, textarea:hover { border-color: var(--hud-line-2); }
+textarea { height: auto; padding: 10px 14px; resize: vertical; width: 100%; line-height: 1.5; }
+select option { background: var(--surface-2); color: var(--hud-ink); }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2393a7b1' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6.5 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+select:focus-visible, input:not([type=radio]):not([type=checkbox]):focus-visible, textarea:focus-visible {
+  outline: none;
+  border-color: var(--hud-accent);
+  box-shadow: 0 0 0 1px var(--hud-accent);
+}
+::placeholder { color: var(--hud-dim); opacity: 1; }
+
+/* Sonuç göstergesi: 30 YOL · 27 AÇIK · 2 RİSKLİ · 1 KAPALI */
+.result-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 24px;
+  margin: 28px 2px 12px;
+  font-family: var(--hud-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hud-dim);
+}
+.result-count strong { color: var(--hud-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.count-chip { display: inline-flex; align-items: center; gap: 7px; }
+.result-sep { color: var(--hud-dim); }
+
+/* ---------- Butonlar: saç teli, tek dolu (açık) buton ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 20px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-radius: var(--hud-r-sm);
+  border: 1px solid var(--hud-line-2);
+  background: transparent;
+  color: var(--hud-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.btn:hover { background: var(--fill); border-color: rgba(160, 220, 255, 0.4); }
+.btn:active { transform: scale(0.98); background: var(--hud-press); }
+.btn:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+.btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
+.btn-primary { background: var(--primary-fill); border-color: transparent; color: var(--primary-text); font-weight: 600; }
+.btn-primary:hover { background: #ffffff; border-color: transparent; }
+.btn-primary:active { background: #cfdde3; }
+.btn-small { padding: 0 16px; color: var(--hud-ink-2); border-color: var(--hud-line); }
+.btn-small:hover { color: var(--hud-ink); }
+.filter-grow { flex: 1 1 360px; }
+.filter-grow input { flex: 1 1 auto; min-height: var(--tap); }
+input[type=search] { -webkit-appearance: none; appearance: none; }
+.seg-ikon { font-family: var(--hud-mono); font-size: 0.875rem; }
+
+/* Satır işlemi: sessiz saç teli; satırın üstüne gelince belirginleşir */
+.table .btn-small { border-color: var(--hud-line-soft); }
+.table tr:hover .btn-small, .table .btn-small:focus-visible { border-color: var(--hud-line-2); color: var(--hud-ink); }

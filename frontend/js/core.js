@@ -97,6 +97,10 @@ const sunucuApi = {
 
   // Tüm yolların durum geçmişi (en yeni üstte)
   getAllHistory: () => request('/gecmis'),
+  // Modül 2: hava kayıtları, saatlik risk (30 yol), en yakın hastaneye rota
+  getWeather: (params) => request('/hava' + query(params)),
+  getRisk: (saat) => request('/risk' + query({ saat })),
+  getRoute: (params) => request('/rota' + query(params)),
 };
 
 // ---------------------------------------------------------------------
@@ -147,6 +151,9 @@ export const api = {
   setRoadStatus: yonlendir('setRoadStatus'), // { yol, gecmis_kaydi }; 400/404
   getRoadHistory: yonlendir('getRoadHistory'), // en yeni üstte
   getAllHistory: yonlendir('getAllHistory'), // en yeni üstte, uç adlarıyla
+  getWeather: yonlendir('getWeather'), // params: { ilce, saat } → hava kayıtları
+  getRisk: yonlendir('getRisk'), // saat "07" → 30 yolun skoru, bileşenleri, etkin durumu
+  getRoute: yonlendir('getRoute'), // { kaynak, arac, saat } → en yakın hastane | ULAŞILAMAZ
 };
 
 // =====================================================================
@@ -212,10 +219,12 @@ function loadingHtml(mesaj = 'Yükleniyor…') {
   </div>`;
 }
 
-// Hata kutusu: sunucunun Türkçe mesajı + HTTP kodu
+// Hata kutusu: küçük etiket (Hata · HTTP kodu) + sunucunun Türkçe mesajı
 function errorHtml(err) {
-  const kod = err?.status ? ` <small>(HTTP ${err.status})</small>` : '';
-  return `<div class="state state-error" role="alert"><div><strong>Hata:</strong> ${escapeHtml(err?.message || String(err))}${kod}</div></div>`;
+  const kod = err?.status ? ` · HTTP ${err.status}` : '';
+  return `<div class="state state-error" role="alert"><div>
+    <p class="hud-label">Hata${kod}</p>
+    <p>${escapeHtml(err?.message || String(err))}</p></div></div>`;
 }
 
 // Boş sonuç kutusu
@@ -265,27 +274,36 @@ function openStatusDialog(road, onSaved) {
   // Varsayılan yeni durum: mevcut durumdan farklı ilk değer
   const varsayilan = DURUMLAR.find((d) => d !== road.durum) || 'acik';
 
+  const a = road.baslangic_ad || road.baslangic;
+  const b = road.bitis_ad || road.bitis;
+  dlg.setAttribute('aria-labelledby', 'dlg-baslik');
   dlg.innerHTML = `
     <form class="dialog-form" novalidate>
-      <h2>Yol durumunu değiştir</h2>
-      <p class="muted">${escapeHtml(roadTitle(road))}</p>
-      <p class="dialog-current">Mevcut durum: ${statusBadge(road.durum)}</p>
+      <header class="dialog-head">
+        <p class="hud-label">Durum değişikliği</p>
+        <h2 id="dlg-baslik"><span class="dialog-id">${escapeHtml(road.id)}</span>
+          ${a && b ? `${escapeHtml(a)} – ${escapeHtml(b)}` : 'Yol durumu'}</h2>
+        <p class="dialog-current"><span class="hud-label">Şu an</span> ${statusBadge(road.durum)}</p>
+      </header>
 
       <fieldset class="status-choices">
-        <legend>Yeni durum</legend>
+        <legend class="hud-label">Yeni durum</legend>
+        <div class="choice-row">
         ${DURUMLAR.map((d) => `
           <label class="choice choice-${d}">
             <input type="radio" name="durum" value="${d}"
               ${d === varsayilan ? 'checked' : ''} ${d === road.durum ? 'disabled' : ''}>
-            ${statusBadge(d)}${d === road.durum ? ' <small class="muted">(şu anki)</small>' : ''}
+            <span class="dot dot-${d}" aria-hidden="true"></span>${DURUM_ETIKET[d]}
+            ${d === road.durum ? '<small class="choice-now">Şu an</small>' : ''}
           </label>`).join('')}
+        </div>
       </fieldset>
 
-      <label class="field">Kim (ad soyad / birim)
-        <input name="kim" required maxlength="80" autocomplete="name"
+      <label class="field"><span class="hud-label">Kim · ad soyad / birim</span>
+        <input name="kim" required maxlength="100" autocomplete="name"
           value="${escapeHtml(sonKim)}" placeholder="ör. Ayşe Yılmaz — Karayolları">
       </label>
-      <label class="field">Gerekçe
+      <label class="field"><span class="hud-label">Gerekçe</span>
         <textarea name="gerekce" required rows="3" maxlength="500"
           placeholder="ör. Tipi nedeniyle yol kapandı, ekip yönlendirildi"></textarea>
       </label>
@@ -346,8 +364,19 @@ function openStatusDialog(road, onSaved) {
   return dlg;
 }
 
+// "Haritada göster": haritayı o yol/yerleşim seçili açan bağlantı (#/harita?yol=Y05).
+// ikonlu = true → tabloda yer kaplamayan 48 px kare düğme (adı ekran okuyucuda ve ipucunda)
+const HARITA_IKON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6Z"/><path d="M9 4v14M15 6v14"/></svg>';
+function mapLink(sorgu, ikonlu = false) {
+  const href = `#/harita?${new URLSearchParams(sorgu)}`;
+  return ikonlu
+    ? `<a class="btn btn-small btn-ikon" href="${escapeHtml(href)}" title="Haritada göster" aria-label="Haritada göster">${HARITA_IKON}</a>`
+    : `<a class="btn" href="${escapeHtml(href)}">${HARITA_IKON}Haritada göster</a>`;
+}
+
 // Ekranların kullandığı UI yardımcıları (ctx.ui)
 export const ui = {
+  mapLink,
   DURUMLAR,
   DURUM_ETIKET,
   TIP_ETIKET,
