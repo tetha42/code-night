@@ -1,0 +1,14 @@
+{
+  "name": "kis-kalkani",
+  "version": "1.0.0",
+  "description": "Kış Kalkanı — Bitlis kış yolları karar destek sistemi",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node backend/server.js",
+    "import": "node backend/db.js --import",
+    "reset": "node backend/db.js --import --reset",
+    "test": "node --test backend/test/"
+  }
+}

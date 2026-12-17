@@ -1,0 +1,376 @@
+/* Kış Kalkanı — Harita görünümü (ister 1.4)
+   Renkler değişken: kabuk (style.css) --bg/--fg tanımlarsa onları kullanır,
+   tanımlamazsa buradaki yedekler geçerli. Açık + koyu tema uyumlu. */
+
+.map-view {
+  --map-bg: var(--surface, var(--bg, #f6f8fb));
+  --map-fg: var(--fg, #1d2733);
+  --map-muted: var(--muted, #5b6b7b);
+  --map-border: var(--border, #d3dbe4);
+  --map-panel: var(--panel, #ffffff);
+  --map-acik: #1e9e4a;
+  --map-riskli: #e8850c;
+  --map-kapali: #d32f2f;
+  --map-merkez: #1d4ed8;
+  --map-koy: #ffffff;
+  --map-koy-kenar: #334155;
+  --map-rota: #7c3aed;
+  --map-secili: #0ea5e9;
+  color: var(--map-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Koyu tema: sistem tercihi veya kabuğun data-theme="dark" işareti */
+@media (prefers-color-scheme: dark) {
+  .map-view {
+    --map-bg: var(--surface, var(--bg, #121a24));
+    --map-fg: var(--fg, #e6edf3);
+    --map-muted: var(--muted, #9aa9b8);
+    --map-border: var(--border, #2c3a4a);
+    --map-panel: var(--panel, #18222e);
+    --map-acik: #3cc46c;
+    --map-riskli: #ffa12e;
+    --map-kapali: #ff5c5c;
+    --map-merkez: #3b82f6;
+    --map-koy: #e6edf3;
+    --map-koy-kenar: #0f172a;
+    --map-rota: #a78bfa;
+  }
+}
+[data-theme="dark"] .map-view {
+  --map-bg: var(--surface, var(--bg, #121a24));
+  --map-fg: var(--fg, #e6edf3);
+  --map-muted: var(--muted, #9aa9b8);
+  --map-border: var(--border, #2c3a4a);
+  --map-panel: var(--panel, #18222e);
+  --map-acik: #3cc46c;
+  --map-riskli: #ffa12e;
+  --map-kapali: #ff5c5c;
+  --map-merkez: #3b82f6;
+  --map-koy: #e6edf3;
+  --map-koy-kenar: #0f172a;
+  --map-rota: #a78bfa;
+}
+
+/* ---------- Araç çubuğu: başlık, durum süzgeçleri, yakınlaştırma ---------- */
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.map-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--map-border);
+  border-radius: 999px;
+  background: var(--map-panel);
+  cursor: pointer;
+  font-size: 0.9rem;
+  user-select: none;
+}
+.map-chip input {
+  margin: 0;
+}
+.map-chip b {
+  font-variant-numeric: tabular-nums;
+}
+.map-swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  display: inline-block;
+}
+.sw-acik { background: var(--map-acik); }
+.sw-riskli { background: var(--map-riskli); }
+.sw-kapali { background: var(--map-kapali); }
+
+.map-zoom {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.map-zoom button,
+.map-actions button,
+.map-retry {
+  font: inherit;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--map-border);
+  border-radius: 6px;
+  background: var(--map-panel);
+  color: var(--map-fg);
+  cursor: pointer;
+}
+.map-zoom button:hover,
+.map-actions button:hover:not(:disabled) {
+  border-color: var(--map-merkez);
+}
+.map-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.map-zoom button:focus-visible,
+.map-actions button:focus-visible,
+.map-chip:focus-within {
+  outline: 2px solid var(--map-secili);
+  outline-offset: 2px;
+}
+
+/* ---------- Yerleşim: harita solda, yan panel sağda (dar ekranda alt alta) ---------- */
+.map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 0.75rem;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .map-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.map-canvas {
+  position: relative;
+  border: 1px solid var(--map-border);
+  border-radius: 10px;
+  background: var(--map-bg);
+  overflow: hidden;
+  min-height: 240px;
+}
+.map-status {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--map-muted);
+}
+
+/* ---------- SVG ---------- */
+.map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  touch-action: none; /* sürükleme sayfayı kaydırmasın */
+  cursor: grab;
+  font-family: inherit;
+}
+.map-svg.is-dragging {
+  cursor: grabbing;
+}
+
+/* Yollar: renk durumdan, kalınlık tipten (attribute yedekleri JS'te) */
+.road-line {
+  stroke-linecap: round;
+  transition: opacity 0.15s, stroke-width 0.15s;
+}
+.st-acik .road-line { stroke: var(--map-acik); }
+.st-riskli .road-line { stroke: var(--map-riskli); stroke-dasharray: 12 7; }
+.st-kapali .road-line { stroke: var(--map-kapali); stroke-dasharray: 2 7; }
+.tip-asfalt .road-line { stroke-width: 6; }
+.tip-stabilize .road-line { stroke-width: 4; }
+.tip-toprak .road-line { stroke-width: 2.5; }
+.road-x { stroke: var(--map-kapali); stroke-linecap: round; }
+.road-warn circle { fill: var(--map-riskli); }
+.road-warn text {
+  fill: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Geniş, görünmez tıklama çizgisi */
+.road-hit {
+  stroke: transparent;
+  stroke-width: 18;
+  cursor: pointer;
+}
+.road-hit:focus {
+  outline: none;
+}
+.road:hover .road-line,
+.road:focus-within .road-line {
+  stroke-width: 8;
+}
+.road-hit:focus-visible {
+  stroke: var(--map-secili);
+  stroke-opacity: 0.25;
+}
+
+/* Halo: seçili yol ve rota vurgusu için altta kalın yarı saydam çizgi */
+.road-halo {
+  stroke: transparent;
+  stroke-width: 16;
+  stroke-linecap: round;
+}
+.road.is-selected .road-halo {
+  stroke: var(--map-secili);
+  stroke-opacity: 0.35;
+}
+.road.is-hidden {
+  display: none;
+}
+
+/* Yerleşimler */
+.node {
+  cursor: pointer;
+}
+.node-merkez .node-mark {
+  fill: var(--map-merkez);
+  stroke: var(--map-bg);
+}
+.node-koy .node-mark,
+.lg-koy {
+  fill: var(--map-koy);
+  stroke: var(--map-koy-kenar);
+}
+.node-h {
+  font-size: 14px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.node:hover .node-mark,
+.node:focus-visible .node-mark {
+  stroke: var(--map-secili);
+  stroke-width: 3.5;
+}
+.node:focus {
+  outline: none;
+}
+
+/* Etiketler: arka plan renginde "halo" ile her zeminde okunur */
+.node-label {
+  fill: var(--map-fg);
+  stroke: var(--map-bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.node-label.is-merkez {
+  font-weight: 700;
+}
+
+/* ---------- Rota vurgusu (highlightPath) ---------- */
+.has-highlight .road:not(.is-hl):not(.is-selected),
+.has-highlight .node:not(.is-hl),
+.has-highlight .node-label:not(.is-hl) {
+  opacity: 0.22;
+}
+.road.is-hl .road-halo {
+  stroke: var(--map-rota);
+  stroke-opacity: 0.45;
+  stroke-width: 18;
+}
+.road.is-hl .road-line {
+  stroke-width: 7;
+}
+
+/* ---------- İpucu (tooltip) ---------- */
+.map-tooltip {
+  position: absolute;
+  z-index: 5;
+  max-width: 260px;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--map-border);
+  border-radius: 8px;
+  background: var(--map-panel);
+  color: var(--map-fg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.map-tooltip[hidden] {
+  display: none;
+}
+
+/* ---------- Yan panel: bilgi + lejant ---------- */
+.map-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.map-info,
+.map-legend {
+  border: 1px solid var(--map-border);
+  border-radius: 10px;
+  background: var(--map-panel);
+  padding: 0.75rem;
+  font-size: 0.9rem;
+}
+.map-info h3,
+.map-legend h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.map-legend ul {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+}
+.lg-acik { stroke: var(--map-acik); }
+.lg-riskli { stroke: var(--map-riskli); }
+.lg-kapali { stroke: var(--map-kapali); }
+.lg-tip { stroke: var(--map-muted); }
+.map-muted {
+  color: var(--map-muted);
+}
+.map-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+}
+
+.map-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.map-dl dt {
+  color: var(--map-muted);
+}
+.map-dl dd {
+  margin: 0;
+}
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.map-link {
+  border-color: transparent !important;
+  background: transparent !important;
+  text-decoration: underline;
+}
+
+/* Durum rozeti (renk + yazı) */
+.map-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  vertical-align: middle;
+}
+.b-acik { background: var(--map-acik); }
+.b-riskli { background: var(--map-riskli); color: #1d1300; }
+.b-kapali { background: var(--map-kapali); }
