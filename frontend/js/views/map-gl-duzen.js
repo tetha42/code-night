@@ -132,14 +132,14 @@ export function rozetKur(ml, map, f, e = {}, sec) {
   el.setAttribute('aria-label', `${id}: ${e.baslangic_ad || ''} – ${e.bitis_ad || ''}, ${DURUM_ETIKET[durum]}`);
   el.addEventListener('click', (ev) => { ev.stopPropagation(); sec(); });
   const yerler = ROZET_ORAN.map((oran) => rozetYeri(f, oran)); // ortası + çakışırsa çizgi boyunca yedekler
-  return { id, el, m: isaretKur(ml, map, el, yerler[0](map.getZoom())), yerler, yer: yerler[0] };
+  return { id, durum, el, m: isaretKur(ml, map, el, yerler[0](map.getZoom())), yerler, yer: yerler[0] };
 }
 
 // ---------------------------------------------------------------------------
 // Çakışan rozetler: iki yolun ortası ekranda aynı yere düşerse rozetler üst üste biner.
 // Her rozet sırayla yolunun ortasını, olmazsa çizgi boyunca biraz ilerisini/gerisini dener.
 // ---------------------------------------------------------------------------
-export const ROZET_ORAN = [0.5, 0.36, 0.64, 0.24, 0.76, 0.14, 0.86];
+export const ROZET_ORAN = [0.5, 0.36, 0.64, 0.43, 0.57, 0.24, 0.76, 0.3, 0.7, 0.14, 0.86, 0.19, 0.81];
 const ROZET_ARA = 22; // iki rozetin merkezleri arası en az (px); rozet çapı 18
 
 /**

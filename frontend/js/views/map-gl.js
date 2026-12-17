@@ -147,8 +147,10 @@ export function haritaKur(ml, kap, olaylar) {
   function sigdir(sure = 0, yonKoru = false) {
     if (!sinir || yokEdildi) return;
     const bak = yonKoru ? { ...bakis(), bearing: map.getBearing() } : bakis(); // yörünge dönüşü bozulmasın
-    // Adlar işaretin sağına yazılır: her yerleşimin ad genişliği de kadraja katılır
-    const k = kadraj(sinir, bak, 15, isaretler.map((i) => i.ad.offsetWidth + 20));
+    // Adlar işaretin sağına yazılır: her yerleşimin ad genişliği de kadraja katılır. Dar ekranda (telefon)
+    // katılmaz: ad zaten sola/üste yazılabiliyor, yoksa ağ ekranın yarısına sıkışıyor
+    const dar = kap.clientWidth < 520;
+    const k = kadraj(sinir, bak, 15, isaretler.map((i) => (dar ? 0 : i.ad.offsetWidth + 20)));
     (az || !sure) ? map.jumpTo(k) : map.easeTo({ ...k, duration: sure, essential: true });
   }
 
@@ -211,9 +213,20 @@ export function haritaKur(ml, kap, olaylar) {
     kenarlar = Object.fromEntries((graph?.kenarlar || []).map((e) => [e.id, e]));
     veri = yolGeoJson(graph);
     if (yuklendi) map.getSource('yollar').setData(veri);
-    for (const x of [...isaretler, ...rozetler]) x.m.remove();
-    isaretler = nodes.map((n) => yerlesimIsaret(n, (adj[n.id] || []).length));
-    rozetler = veri.features.filter((f) => f.properties.durum !== 'acik').map(yolRozeti);
+    // İşaretler her çizimde yeniden kurulmaz (saat oynarken titremesin): yerleşimler aynıysa kalır,
+    // rozetlerden yalnız durumu değişen yolunki değişir
+    if (isaretler.length !== nodes.length || isaretler.some((i, k) => i.id !== nodes[k].id)) {
+      for (const i of isaretler) i.m.remove();
+      isaretler = nodes.map((n) => yerlesimIsaret(n, (adj[n.id] || []).length));
+    }
+    const eski = new Map(rozetler.map((z) => [z.id, z]));
+    rozetler = veri.features.filter((f) => f.properties.durum !== 'acik').map((f) => {
+      const z = eski.get(f.properties.id);
+      if (z?.durum !== f.properties.durum) return yolRozeti(f);
+      eski.delete(z.id);
+      return z;
+    });
+    for (const z of eski.values()) z.m.remove();
     if (nodes.length && !sinir) {
       sinir = nodes.map((n) => [Number(n.lon), Number(n.lat)]); // kadraj noktaları
       if (ilkUcus) ucusBaslat(); // karolar gelirken süzülme başlar
