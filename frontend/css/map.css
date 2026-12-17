@@ -88,7 +88,7 @@
 .map-chip b {
   font-variant-numeric: tabular-nums;
 }
-.map-swatch {
+.map-swatch { flex-shrink: 0;
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
