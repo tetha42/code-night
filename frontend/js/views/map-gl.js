@@ -71,7 +71,7 @@ const IZOLE_YOK = new Set();
 /**
  * MapLibre haritasını `kap` içine kurar. olaylar: { yolSec(id), yerlesimAc(id), bosluk() }
  * Dönen denetleyici (map.js kullanır, eski Leaflet sürümüyle aynı). olaylar.hareket(konum) isteğe bağlı:
- *   ciz, filtre, sec, vurgula, zoom, karoBekle, git, zemin, boyutla
+ *   ciz, filtre, sec, vurgula, zoom, karoBekle, git, noktalaraUc, zemin, boyutla
  * Ek: kuzey(), egim(), setIzole(ids), konum(), zeminAd(), yokEt()
  */
 export function haritaKur(ml, kap, olaylar) {
@@ -101,6 +101,7 @@ export function haritaKur(ml, kap, olaylar) {
   let yuklendi = false, yokEdildi = false, demYok = false;
   let veri = yolGeoJson(null), kenarlar = {}, sinir = null;
   let ilkUcus = true, elle = false; // elle: kullanıcı kamerayı oynattı mı
+  let ucusSonu = 0, ucusBakis = null; // süren programlı uçuş (açılış süzülmesi, yola/rotaya uçuş): bitiş anı ve hedef bakışı
   let isaretler = []; // { id, el, ad, merkez, m }
   let rozetler = []; // { id, el, m }
 
@@ -139,6 +140,10 @@ export function haritaKur(ml, kap, olaylar) {
     return p;
   }
   const bakis = () => (d.zemin === 'arazi' ? { pitch: EGIM, bearing: YON } : { pitch: 0, bearing: 0 }); // yükseklik yoksa da eğik
+  // Uçuşlarda korunacak bakış: kameranın o anki eğimi ve yönü. Bir uçuş sürerken (açılış süzülmesi 8°'den başlar)
+  // o anki ara değer değil, o uçuşun hedef bakışı
+  const suAnki = () => (performance.now() < ucusSonu ? ucusBakis : { pitch: map.getPitch(), bearing: map.getBearing() });
+  const ucusIsaretle = (bak, sure) => { ucusBakis = { pitch: bak.pitch, bearing: bak.bearing }; ucusSonu = performance.now() + sure; };
 
   // Kadraj hesabı (eğik bakışta panellerin arasına sığdırma) → map-gl-duzen.js
   const kadraj = (noktalar, bak, enFazla, yazi) => kadrajHesapla(map, noktalar, kenar(), bak, enFazla, yazi);
@@ -160,12 +165,13 @@ export function haritaKur(ml, kap, olaylar) {
     sigdir(0);
     if (az || d.zemin !== 'arazi') return;
     const son = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+    ucusIsaretle(son, 2400);
     map.jumpTo({ zoom: son.zoom - 1.2, pitch: 8, bearing: son.bearing - 24 });
     map.easeTo({ ...son, duration: 2400, easing: (t) => 1 - (1 - t) ** 3, essential: true });
   }
 
   // Kullanıcı elle oynatana kadar pencere boyutu değişince yeniden sığdır
-  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) map.on(ad, (e) => { if (e.originalEvent) { elle = true; gitNo++; } });
+  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) map.on(ad, (e) => { if (e.originalEvent) { elle = true; gitNo++; ucusSonu = 0; } });
   // Rozet, yana kaymış çizgisinin üstünde kalsın: kayma piksel olduğundan yeri yakınlıkla değişir
   map.on('zoom', () => { for (const z of rozetler) z.m.setLngLat(z.yer(map.getZoom())); });
   // Yalnız kutunun boyutu GERÇEKTEN değişince: saat her değiştiğinde boyutla() çağrılır, boyut aynıysa
@@ -300,24 +306,34 @@ export function haritaKur(ml, kap, olaylar) {
     // Bilgi kartı sonradan uzarsa (saatlik risk dökümü gelince) yol altında kalmasın: boşluk değiştiyse yeniden konumla
     const no = ++gitNo, bosluk = JSON.stringify(kenar());
     setTimeout(() => { if (no === gitNo && !yokEdildi && JSON.stringify(kenar()) !== bosluk) git(id); }, 900);
-    ilkUcus = false; // ?yol= ile açıldıysa açılış süzülmesi yerine doğrudan yola gidilir
-    elle = true;
-    const k = kadraj(f.geometry.coordinates, { pitch: map.getPitch(), bearing: map.getBearing() }, 12.5);
+    uc(f.geometry.coordinates, 12.5, 1500);
+  }
+  /** Noktaları (rota güzergâhı) panellerin arasındaki alana getirir (eğim ve yön korunur) */
+  function noktalaraUc(noktalar, enFazla = 12) {
+    if (yokEdildi || kap.hidden || !kap.offsetWidth || !noktalar?.length) return;
+    gitNo++; // bekleyen "yola yeniden konumlan" iptal
+    uc(noktalar, enFazla, 1200);
+  }
+  function uc(noktalar, enFazla, sure) {
+    ilkUcus = false; // ?yol= ile açıldıysa açılış süzülmesi yerine doğrudan hedefe gidilir
+    elle = true; // pencere boyutu değişince tüm ağa geri sığdırılmasın
+    const k = kadraj(noktalar, suAnki(), enFazla);
     if (az) map.jumpTo(k);
-    else map.flyTo({ ...k, duration: 1500, curve: 1.2, essential: true });
+    else { ucusIsaretle(k, sure); map.flyTo({ ...k, duration: sure, curve: 1.2, essential: true }); }
   }
 
   function zoom(z) {
     const sure = az ? 0 : 300;
+    if (z !== 'reset') elle = true; // düğmeyle yakınlaşma da kullanıcının seçimidir
     if (z === 'in') map.zoomIn({ duration: sure });
     else if (z === 'out') map.zoomOut({ duration: sure });
     else if (z === 'reset') { elle = false; sigdir(900); }
   }
   /** Pusula: kuzeyi yukarı getir */
-  function kuzey() { dokunuldu(); map.easeTo({ bearing: 0, duration: az ? 0 : 700 }); }
+  function kuzey() { dokunuldu(); elle = true; map.easeTo({ bearing: 0, duration: az ? 0 : 700 }); }
   /** Eğim düğmesi: 3B eğik ↔ tepeden düz. Yeni durumda eğikse true döner. */
   function egim() {
-    const egik = map.getPitch() < 10;
+    const egik = map.getPitch() < 10; elle = true; ucusSonu = 0;
     map.easeTo({ pitch: egik ? EGIM : 0, duration: az ? 0 : 800 });
     return egik;
   }
@@ -367,7 +383,7 @@ export function haritaKur(ml, kap, olaylar) {
   const bekci = setInterval(() => { if (!kap.isConnected) yokEt(); }, 2000);
 
   const denetci = {
-    ciz, filtre, sec, vurgula, zoom, karoBekle, git, zemin, kuzey, egim, setIzole, yokEt, konum,
+    ciz, filtre, sec, vurgula, zoom, karoBekle, git, noktalaraUc, zemin, kuzey, egim, setIzole, yokEt, konum,
     destroy: yokEt,
     zeminAd: () => d.zemin, // seçili zemin: "arazi" | "uydu" | "sade"
     boyutla: () => { if (yokEdildi) return; map.resize(); etiketYerlestir(); akisBasla(); },

@@ -10,7 +10,6 @@
 // Adres: #/harita?saat=07 (saatlik mod) · &kaynak=K06&arac=4x4 (rota paneli)
 
 import { riskCevabi, rotaCevabi, durumSayilari, etkinDurum, saatNo, saatEtiketi, iki, havaIndeksi, havaBul } from '../risk-kurallari.js';
-import { haritaBoslugu } from './map-panels.js';
 import { seritHtml, seritBoya, cubuklarHtml, rotaPanelHtml, rotaSonucHtml, rotaAdimlari, saatNotu, kuralTablosuHtml } from './map-saat-html.js';
 
 const ADIM_MS = 1200; // oynatırken bir saat kaç ms
@@ -19,7 +18,7 @@ const hareketAz = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)'
 const haritaSekmesi = () => document.body.dataset.route === 'harita';
 
 /**
- * kok: .map-view · k = { api, ctx, ciz(), vurgula(ids), yolGit(id) } (map.js verir)
+ * kok: .map-view · k = { api, ctx, ciz(), vurgula(ids), yolGit(id), noktalaraUc(noktalar) } (map.js verir)
  * Dönen: { graf(ham) } — map.js ciz() içinde çağırır
  */
 export function saatKur(kok, k) {
@@ -141,11 +140,11 @@ export function saatKur(kok, k) {
   // ---- oynat / durdur (hareket azaltılmışsa kapalı) ----
   function oynat() {
     if (s.oynuyor || hareketAz()) return;
-    if (s.mod !== 'saat') modSec('saat');
     s.oynuyor = setInterval(() => {
       if (!kok.isConnected || !haritaSekmesi()) return durdur();
       saatSec(s.saat + 1, { oynatma: true });
     }, ADIM_MS);
+    if (s.mod !== 'saat') modSec('saat'); // oynuyor işaretinden sonra: rota yeniden hesaplanırken kamera uçmasın
     seritGuncelle();
   }
   function durdur() {
@@ -246,7 +245,7 @@ export function saatKur(kok, k) {
 
   async function rotaHesapla() {
     const no = ++s.rota.no;
-    const { kaynak, arac } = s.rota;
+    const { kaynak, arac } = s.rota, oynarken = !!s.oynuyor; // oynatma sırasında istenen rota kamerayı oynatmaz
     if (!kaynak) return rotaKaldir();
     if (s.mod !== 'saat') return modSec('saat'); // saatlik moda geçer, rotayı o yeniden ister
     const saat = saatEtiketi(s.saat);
@@ -261,7 +260,7 @@ export function saatKur(kok, k) {
       sonuc.adimlar = rotaAdimlari(sonuc, kaynak, gorunen?.kenarlar || [], ad);
       s.rota.d = { durum: 'tamam', sonuc, saat, arac, kaynakAd: ad[kaynak] || kaynak };
       k.vurgula(sonuc.ulasilabilir ? sonuc.yollar : []);
-      if (sonuc.ulasilabilir && !ayniRota(sonuc)) rotayaUc(sonuc.adimlar);
+      if (sonuc.ulasilabilir && !ayniRota(sonuc)) rotayaUc(sonuc.adimlar, oynarken);
     } catch (err) {
       if (no !== s.rota.no) return;
       s.rota.d = { durum: 'hata', mesaj: err?.message || String(err) };
@@ -270,19 +269,17 @@ export function saatKur(kok, k) {
     rotaCiz();
   }
 
-  // Haritayı güzergâha sığdır (kaynak + hastane + aradaki yerleşimler); saat değişip rota aynıysa kımıldama
+  // Haritayı güzergâha sığdır (kaynak + hastane + aradaki yerleşimler); saat değişip rota aynıysa kımıldama.
+  // Oynatma sürerken güzergâh değişse de kamera yerinde kalır (yalnız vurgu güncellenir): kullanıcının bıraktığı
+  // bakış ve yörünge dönüşü saat geçişlerinde bozulmaz. Uçuşta eğim ve yön korunur (motor: noktalaraUc).
   let sonUcus = '';
   const ayniRota = (r) => sonUcus === r.yollar.join(',');
-  function rotayaUc(adimlar) {
-    const m = kok.querySelector('.map-lf')?.harita, byNode = new Map((s.ham?.dugumler || []).map((n) => [n.id, n]));
+  function rotayaUc(adimlar, oynarken) {
+    const byNode = new Map((s.ham?.dugumler || []).map((n) => [n.id, n]));
     const noktalar = adimlar.flatMap((a) => [byNode.get(a.nereden), byNode.get(a.nereye)]).filter(Boolean).map((n) => [Number(n.lon), Number(n.lat)]);
     sonUcus = adimlar.map((a) => a.yol).join(',');
-    if (!m || !noktalar.length || kok.classList.contains('is-sema') || !m.getContainer().offsetWidth) return;
-    const lon = noktalar.map((p) => p[0]), lat = noktalar.map((p) => p[1]);
-    const b = haritaBoslugu(kok);
-    m.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]], {
-      padding: { top: b.ust, left: b.sol, right: b.sag, bottom: b.alt }, maxZoom: 12, duration: hareketAz() ? 0 : 1200, essential: true,
-    }, { originalEvent: { rota: true } }); // motor bunu "elle oynatıldı" sayar: yeniden çizimde tüm ağa geri sığdırmaz
+    if (oynarken || s.oynuyor || kok.classList.contains('is-sema')) return;
+    k.noktalaraUc(noktalar);
   }
 
   function rotaKaldir(secimiSil = true) {

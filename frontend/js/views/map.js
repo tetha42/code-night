@@ -62,7 +62,7 @@ export async function mount(el, ctx = {}) {
     mod: params.gorunum === 'sema' ? 'sema' : 'harita', // varsayılan: gerçek harita
     ilkGit: !!params.yol, // ?yol= ile açıldıysa harita o yola gitsin
     zemin: null, izole: [], // seçili harita zemini; hastaneye ulaşamayan köyler
-    sonOdak: 'genel', sayfaVurgu: false, // kalıcı sahne: son rota odağı; vurgu bir sayfadan mı geldi
+    sonOdak: params.yol ? 'yol:' + params.yol : 'genel', sayfaVurgu: false, // kalıcı sahne: son odak hedefi; vurgu bir sayfadan mı geldi
   };
 
   el.innerHTML = iskeletHtml(s.mod);
@@ -319,7 +319,7 @@ export async function mount(el, ctx = {}) {
     },
   };
   panelOlaylari(kok, olay);
-  const saat = saatKur(kok, { api, ctx, ciz: () => s.ham && ciz(), vurgula, yolGit });
+  const saat = saatKur(kok, { api, ctx, ciz: () => s.ham && ciz(), vurgula, yolGit, noktalaraUc: (n) => s.mod === 'harita' && lf?.noktalaraUc(n) });
   konumIzle(kok, () => (s.mod === 'harita' ? lf : null));
 
   // ---- SVG olayları: tuvale bağlı (svg yeniden çizilse de dinleyici kalır); tekerlek ve klavye → map-panels.js ----
@@ -377,20 +377,18 @@ export async function mount(el, ctx = {}) {
     s.sayfaVurgu = !!yer && !rota;
     if (q.gorunum === 'sema') olay.mod('sema');
     lf?.boyutla(); // dar ekranda sahne kutusu boyut değiştirmiş olabilir
-    const onceki = s.sonOdak;
-    s.sonOdak = yol ? 'yol' : yer ? 'yer' : o.sorgu ? 'harita' : 'genel';
-    if (yol) return yolGit(yol);
+    const onceki = s.sonOdak; // hedef aynıysa (adreste yalnız saat vb. değişti) kamera yeniden uçmaz
+    s.sonOdak = yol ? 'yol:' + yol : yer ? 'yer:' + yer : o.sorgu ? 'harita' : 'genel';
+    if (yol) return (o.sorgu && onceki === s.sonOdak) || yolGit(yol); // sayfalar (yol detayı) her zaman uçar
     if (!o.sorgu) { s.secili = null; seciliGoster(); } // harita sekmesinde seçim korunur
-    if (yer) yereUc(yer);
+    if (yer) { if (!o.sorgu || onceki !== s.sonOdak) yereUc(yer); }
     else if (s.sonOdak === 'genel' && onceki !== 'genel') olay.zoom('reset'); // listeler: tüm ağ
   }
-  // Yerleşime uç (eğim ve yön korunur; yörünge onun çevresinde sürer)
+  // Yerleşime uç (eğim ve yön korunur; yörünge onun çevresinde sürer). Uçuşu motor yapar: açılış süzülmesi
+  // sürerken de hedef bakışa varır (ara eğimde kalmaz), yerleşim panellerin arasındaki boş alana gelir
   function yereUc(id) {
-    const n = s.byNode[id], m = lfKap.harita;
-    if (!n || !m || s.mod !== 'harita') return;
-    const k = { center: [Number(n.lon), Number(n.lat)], zoom: 11.2 };
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) m.jumpTo(k);
-    else m.flyTo({ ...k, duration: 1500, curve: 1.2, essential: true });
+    const n = s.byNode[id];
+    if (n && s.mod === 'harita') lf?.noktalaraUc([[Number(n.lon), Number(n.lat)]], 11.2);
   }
 
   modDugmeleri();
