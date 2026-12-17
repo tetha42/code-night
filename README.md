@@ -4,11 +4,11 @@ Bitlis'in köy ve ilçe yollarını tanıyan bir karar destek sistemi. Yerleşim
 yolları listeler, haritada yolları durumuna göre renklendirir, yol durumunun elle
 değiştirilmesini sağlar ve her değişikliği geçmişe yazar.
 
-Bu depo **Modül 1 — Temel sistem**'i içerir.
+Bu depo **Modül 1 — Temel sistem** ile **Modül 2 — Risk motoru ve rota**'yı içerir.
 
 ## Gereksinimler
 
-- **Node.js 22.5 veya üstü** (geliştirme Node 26 ile yapıldı)
+- **Node.js 24 veya üstü** (geliştirme Node 26 ile yapıldı; CI Node 24 ve 26'da koşar)
 
 Başka hiçbir şey gerekmez: `npm install` yok, harici paket yok. Veritabanı olarak
 Node'un yerleşik `node:sqlite` modülü kullanılır.
@@ -30,7 +30,7 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 | Komut | Ne yapar |
 | --- | --- |
 | `npm start` | Sunucuyu başlatır (arayüz + API), port 3000 |
-| `npm test` | API testlerini çalıştırır (27 test) |
+| `npm test` | Tüm testleri çalıştırır (117 test: API, risk, rota, kapatma) |
 | `npm run import` | JSON dosyalarını yeniden içe aktarır; elle değiştirilen durumları ezmez |
 | `npm run reset` | Veritabanını siler ve temiz veriyle yeniden kurar (geçmiş dahil) |
 
@@ -54,12 +54,25 @@ backend/test/          API testleri (node:test)
 frontend/index.html    arayüz iskeleti
 frontend/js/core.js    API erişim katmanı + ortak arayüz yardımcıları
 frontend/js/app.js     hash tabanlı yönlendirici
+frontend/js/demo-source.js  sunucu yokken tarayıcı içi veri kaynağı (canlı demo)
 frontend/js/views/     ekranlar: harita, yerleşimler, yollar, geçmiş
+frontend/geo/          yolların gerçek güzergâh geometrisi
+docs/KAGIT_KONTROL.md  kod anlatımı için çalışma kâğıdı
 ```
 
 - **Backend:** Node.js, `node:http` + `node:sqlite`. Bağımlılık yok.
 - **Frontend:** saf HTML + CSS + JavaScript (ES modülleri). Derleme adımı yok.
-- **Harita:** elle çizilen SVG; internet veya harita servisi gerektirmez.
+- **Harita:** MapLibre GL (WebGL) ile 3 boyutlu arazi ve uydu zemini; kütüphane çalışma
+  anında CDN'den yüklenir, depoya eklenmez. Yollar gerçek yol ağını izler; geometri bir kez
+  hesaplanıp `frontend/geo/yol-geometri.json` dosyasına kaydedilmiştir. WebGL ya da internet
+  yoksa harita kendiliğinden elle çizilen SVG şema görünümüne düşer.
+- **Tarayıcı içi API motoru:** `frontend/js/demo-source.js` + `frontend/js/risk-kurallari.js`
+  aynı kuralları (liste, filtre, durum değişikliği, geçmiş, hava, risk, rota) sunucu olmadan
+  tarayıcıda çalıştırır. Arayüz açılışta `api/health` adresini yoklar; sunucu yoksa bu motora
+  geçer. Sonuçlar sunucuyla birebir aynıdır (risk 720/720, rota 768/768 karşılaştırma).
+- **Canlı demo:** <https://tetha42.github.io/code-night/> — GitHub Pages statik
+  çalışır; sunucu olmadığı için veriyi tarayıcıda tutar ("Demo modu"). Gerçek API ve
+  veritabanı için projeyi yerelde çalıştırın.
 
 ## İsterler
 
@@ -75,6 +88,25 @@ frontend/js/views/     ekranlar: harita, yerleşimler, yollar, geçmiş
 | 1.8 | README | Bu dosya |
 
 Harita renkleri: **yeşil** = açık, **turuncu** = riskli, **kırmızı** = kapalı.
+
+## Modül 2 — Risk motoru ve rota
+
+| İster | Nerede |
+| --- | --- |
+| 2.1 | `GET /api/hava?ilce=Hizan&saat=05` |
+| 2.2 | `GET /api/risk?saat=07` — kurallar `backend/risk.js` içinde saf fonksiyonlardır |
+| 2.3 | `GET /api/rota?kaynak=K06&arac=4x4&saat=07` — Dijkstra, `backend/graf.js` |
+| 2.4 | Arayüz → **Harita** → alttaki saat şeridi: "Saatlik risk" kipinde yollar seçilen saate göre renklenir |
+| 2.5 | `npm test` — 117 test; risk ve rota birim testleri `backend/test/risk-rota.test.js` |
+| 2.6 | `main` + `dev` + `feature/*` dalları, Pull Request ile birleştirme |
+| 2.7 | `.github/workflows/test.yml` — her push ve Pull Request'te `npm test` |
+
+Risk puanı: yol tipi (asfalt 0, stabilize 1, toprak 2) + kar (10/30/50 cm: +1/+2/+3) +
+rüzgâr (40/60 km/s: +1/+2) + rakım (1800 m ve üzeri: +1) + buzlanma (−10 °C ve altı: +1).
+0–2 açık, 3–4 riskli, 5 ve üzeri kapalı. Elle kapatılan yol her zaman kapalıdır; elle riskli
+işaretlenen yol en az riskli sayılır. Rota maliyeti yol uzunluklarının toplamıdır; riskli
+yolun uzunluğu 1,5 ile çarpılır. Standart araç yalnızca açık, 4x4 açık ve riskli yolları kullanır.
+`data/ornek_testler.json` içindeki 5 yol ve 2 rota sonucu testlerde doğrulanır.
 
 ## API
 
@@ -92,6 +124,13 @@ Tüm uç noktalar `/api` altındadır ve JSON döner.
 | GET | `/api/gecmis` | Tüm durum geçmişi |
 | GET | `/api/graf` | Harita için `{ dugumler, kenarlar }` |
 | GET | `/api/meta` | Filtre seçenekleri: ilçeler, durumlar, tipler, hava bölgeleri |
+| GET | `/api/hava` | Saatlik hava (2.1). Parametreler: `ilce`, `saat` (`5`, `05`, `05:00`). `/hava` da aynı cevabı verir |
+| GET | `/api/risk?saat=07` | O saat için tüm yolların skoru, puan dökümü ve durumu (2.2) |
+| GET | `/api/yollar/:id/risk?saat=07` | Tek yolun risk dökümü |
+| GET | `/api/rota?kaynak=K06&arac=4x4&saat=07` | En yakın hastane, maliyet, yol listesi ya da `ULAŞILAMAZ` (2.3). `arac`: `standart` / `4x4` |
+| GET | `/api/rota/koyler?arac=4x4&saat=07` | Tüm köyler için en yakın hastane özeti |
+| POST | `/api/kapatma/ice-aktar` | S1: kapatma listesini içe aktarır, hastaneye ulaşamayan köyleri döner |
+| GET | `/api/analiz/izole-koyler` | S1: kayıtlı duruma göre hastaneye ulaşamayan köyler ve toplam nüfus |
 
 ### Hata kodları
 

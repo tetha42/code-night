@@ -6,6 +6,8 @@
 //     mesajları backend ile AYNIDIR; ekranlar farkı anlamaz.
 // core.js bu dosyayı yalnızca backend'e ulaşılamazsa yükler (dinamik import).
 
+import { ARACLAR, saatNo, havaIndeksi, havaKaydi, saatlikRisk, durumSayilari, enYakinHastane, bolgeAnahtari } from './risk-kurallari.js';
+
 // --- Sabitler (backend/db.js ve server.js ile aynı listeler) -----------
 const DURUMLAR = ['acik', 'riskli', 'kapali'];
 const TIPLER = ['asfalt', 'stabilize', 'toprak'];
@@ -193,6 +195,26 @@ export function demoKaynagi(ApiError) {
     return yolCevir(r, d);
   }
 
+  // Saat: "07", "7", "07:00" kabul; zorunluysa boş geçilemez; geçersiz → 400
+  function saatParam(deger, zorunlu = true) {
+    if ((deger === undefined || deger === null || deger === '') && !zorunlu) return null;
+    const s = saatNo(deger);
+    if (s === null) throw gecersiz(`Geçersiz saat: ${JSON.stringify(deger ?? null)}. 00–23 arası olmalı (ör. 07).`);
+    return s;
+  }
+
+  // data/hava.json bir kez indirilir (168 kayıt: 7 ilçe × 24 saat)
+  let havaSozu = null;
+  function havaAl() {
+    return (havaSozu ??= jsonGetir('hava.json')
+      .then((ham) => ({ kayitlar: ham.map(havaKaydi), indeks: havaIndeksi(ham) }))
+      .catch((err) => {
+        havaSozu = null;
+        console.error('Hava verisi yüklenemedi:', err);
+        throw new ApiError(0, 'Hava verisi (data/hava.json) yüklenemedi.', 'AG_HATASI');
+      }));
+  }
+
   // =====================================================================
   // DIŞA AÇILAN FONKSİYONLAR — core.js'teki sunucu API'si ile aynı imzalar
   // =====================================================================
@@ -311,7 +333,41 @@ export function demoKaynagi(ApiError) {
         }))
         .sort(yeniUstte);
     },
+
+    // --- Modül 2: hava, saatlik risk, rota (kurallar risk-kurallari.js'te) ---
+
+    // GET /api/hava?ilce=&saat= karşılığı: kayıt listesi (filtreler isteğe bağlı)
+    async getWeather(params = {}) {
+      const kayitlar = (await havaAl()).kayitlar;
+      const ilce = sorguDegeri(params, 'ilce');
+      const saat = saatParam(sorguDegeri(params, 'saat'), false);
+      return kayitlar.filter((k) => (!ilce || bolgeAnahtari(k.ilce) === bolgeAnahtari(ilce))
+        && (saat === null || k.saat === saat));
+    },
+
+    // GET /api/risk?saat=07 karşılığı: 30 yolun skoru, bileşenleri ve etkin durumu
+    async getRisk(saat) {
+      const s = saatParam(saat);
+      const [d, h] = await Promise.all([durumAl(), havaAl()]);
+      const yollar = saatlikRisk(tumYollar(d), h.indeks, s);
+      return { saat: s, saat_metni: `${String(s).padStart(2, '0')}:00`, ozet: durumSayilari(yollar), yollar };
+    },
+
+    // GET /api/rota?kaynak=K06&arac=4x4&saat=07 karşılığı: en yakın hastane ya da ULAŞILAMAZ
+    async getRoute(params = {}) {
+      const d = await durumAl();
+      const kaynak = sorguDegeri(params, 'kaynak');
+      if (!kaynak) throw gecersiz('"kaynak" parametresi zorunlu (ör. ?kaynak=K06).');
+      if (!d.yerlesimHarita.has(kaynak)) throw bulunamadi(`Yerleşim bulunamadı: ${kaynak}`);
+      const arac = listedeOlmali(sorguDegeri(params, 'arac') ?? '4x4', ARACLAR, 'arac');
+      const s = saatParam(sorguDegeri(params, 'saat'));
+      const satirlar = saatlikRisk(tumYollar(d), (await havaAl()).indeks, s);
+      const etkin = new Map(satirlar.map((r) => [r.id, r.durum]));
+      const yollar = tumYollar(d).map((y) => ({ ...y, durum: etkin.get(y.id) }));
+      return { saat: s, saat_metni: `${String(s).padStart(2, '0')}:00`, ...enYakinHastane(d.yerlesimler, yollar, kaynak, arac) };
+    },
   };
+
 }
 
 // =====================================================================

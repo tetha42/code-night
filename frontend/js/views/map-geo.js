@@ -8,7 +8,7 @@
 export const DURUMLAR = ['acik', 'riskli', 'kapali'];
 export const DURUM_ETIKET = { acik: 'Açık', riskli: 'Riskli', kapali: 'Kapalı' };
 // CSS yüklenmezse diye yedek renkler (asıl renkler map.css değişkenlerinde)
-export const DURUM_RENK = { acik: '#1e9e4a', riskli: '#e8850c', kapali: '#d32f2f' };
+export const DURUM_RENK = { acik: '#3ddc84', riskli: '#ffb020', kapali: '#ff4d4f' };
 // Renge ek olarak çizgi deseni: riskli = kesik, kapalı = noktalı (+ ortada ✕)
 export const DURUM_DESEN = { acik: '', riskli: '12 7', kapali: '2 7' };
 export const TIP_ETIKET = { asfalt: 'Asfalt', stabilize: 'Stabilize', toprak: 'Toprak' };
@@ -277,26 +277,71 @@ export function renderSvg(graph, { width = 1000, pad = 70 } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// HTML üreticileri: lejant, ipucu (tooltip), yol bilgi paneli
+// Pano özetleri: yol km'si ve hastaneye erişim (saf hesap, DOM yok)
 // ---------------------------------------------------------------------------
 
-// Lejant için küçük yol örneği
-function lejantCizgi(durum, tip = 'stabilize') {
-  return `<svg width="44" height="14" aria-hidden="true"><line x1="3" y1="7" x2="41" y2="7" class="road-line lg-${durum || 'tip'}" stroke="${DURUM_RENK[durum] || '#64748b'}" stroke-width="${TIP_KALINLIK[tip]}" stroke-dasharray="${DURUM_DESEN[durum] || ''}" stroke-linecap="round"/></svg>`;
+/**
+ * Yol ağının km özeti (yol tipi kırılımıyla).
+ * Dönen: { toplam, acik, riskli, kapali, acikOran, tip: { asfalt: { toplam, acik, riskli, kapali }, ... } }
+ * acikOran = açık yolların km'si / toplam km (0..1). Sayı adedi değil, uzunluk ölçülür:
+ * 40 km'lik ana yolun kapanması 6 km'lik köy yolundan daha çok "erişim" kaybettirir.
+ */
+export function kmOzeti(edges) {
+  const bos = () => ({ toplam: 0, acik: 0, riskli: 0, kapali: 0 });
+  const oz = { ...bos(), tip: {} };
+  for (const e of edges || []) {
+    const km = Number(e.uzunluk_km) || 0;
+    const t = (oz.tip[e.tip || 'diger'] ||= bos());
+    oz.toplam += km;
+    t.toplam += km;
+    if (DURUMLAR.includes(e.durum)) { oz[e.durum] += km; t[e.durum] += km; }
+  }
+  oz.acikOran = oz.toplam ? oz.acik / oz.toplam : 0;
+  return oz;
 }
 
-/** Lejant: durum renkleri + sayılar, yol tipleri, merkez/köy işaretleri */
-export function legendHtml() {
-  return `<ul>${DURUMLAR.map((d) => `<li>${lejantCizgi(d)} ${DURUM_ETIKET[d]} <span class="map-muted">(<span data-sayac="${d}">0</span> yol)</span></li>`).join('')}</ul>
-    <ul>${Object.keys(TIP_KALINLIK).map((t) => `<li>${lejantCizgi('', t)} ${TIP_ETIKET[t]}</li>`).join('')}</ul>
-    <ul>
-      <li><svg width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="14" y="19" text-anchor="middle" class="node-h" fill="#fff">H</text></svg> İlçe merkezi (hastane)</li>
-      <li><svg width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="6" class="lg-koy" fill="#fff" stroke="#334155" stroke-width="2"/></svg> Köy</li>
-    </ul>
-    <p class="map-muted map-hint">Yerleşime tıkla → detay. Yola tıkla → bilgi ve durum değiştirme. Tekerlek: yakınlaştır, sürükle: kaydır.</p>`;
+/**
+ * Hastaneye erişim (BFS = genişlik öncelikli arama).
+ * Başlangıç: hastanesi olan tüm yerleşimler (çok kaynaklı arama).
+ * Kenarlar: yalnız kapalı OLMAYAN yollar (riskli yol hâlâ geçilebilir sayılır).
+ * Yollar çift yönlü olduğu için "hastaneden köye ulaşılıyorsa köyden hastaneye de ulaşılır".
+ * Dönen:
+ *   hastane: { yerlesimId: ulaştığı hastanenin id'si }  (en az yol sayısıyla)
+ *   adim:    { yerlesimId: hastaneye kaç yol uzakta }   (hastane = 0)
+ *   koyler:  köy düğümleri (hastanesiz yerleşimler)
+ *   kopuk:   hiçbir hastaneye ulaşamayan köyler
+ */
+export function hastaneErisimi(nodes, edges) {
+  const komsu = buildAdjacency((edges || []).filter((e) => e.durum !== 'kapali'));
+  const hastane = {};
+  const adim = {};
+  const kuyruk = [];
+  for (const n of nodes || []) {
+    if (!n.hastane) continue;
+    hastane[n.id] = n.id;
+    adim[n.id] = 0;
+    kuyruk.push(n.id);
+  }
+  // Kuyruk = dizi + okuma sırası (i); her yerleşim en fazla bir kez eklenir
+  for (let i = 0; i < kuyruk.length; i++) {
+    const id = kuyruk[i];
+    for (const { komsu: k } of komsu[id] || []) {
+      if (k in adim) continue; // daha önce (daha kısa yoldan) ulaşıldı
+      hastane[k] = hastane[id];
+      adim[k] = adim[id] + 1;
+      kuyruk.push(k);
+    }
+  }
+  const koyler = (nodes || []).filter((n) => !n.hastane);
+  return { hastane, adim, koyler, kopuk: koyler.filter((n) => !(n.id in adim)) };
 }
 
-const rozet = (d) => `<span class="map-badge b-${kacis(d)}">${kacis(DURUM_ETIKET[d] || d)}</span>`;
+// ---------------------------------------------------------------------------
+// Küçük HTML üreticileri: durum rozeti ve ipuçları (Leaflet de kullanır)
+// ---------------------------------------------------------------------------
+
+/** Durum rozeti: renk + yazı (yalnız renge dayanmaz) */
+export const durumRozet = (d) => `<span class="map-badge b-${kacis(d)}">${kacis(DURUM_ETIKET[d] || d)}</span>`;
 
 /** Yol ipucu metni */
 export function roadTooltipHtml(e) {
@@ -305,7 +350,7 @@ export function roadTooltipHtml(e) {
     <div>${sayi(e.uzunluk_km)} km · ${kacis(TIP_ETIKET[e.tip] || e.tip)}</div>
     <div>En yüksek nokta: ${sayi(e.en_yuksek_rakim_m)} m</div>
     <div>Hava bölgesi: ${kacis(e.hava_bolgesi)}</div>
-    <div>Durum: ${rozet(e.durum)}</div>`;
+    <div>Durum: ${durumRozet(e.durum)}</div>`;
 }
 
 /** Yerleşim ipucu metni (bağlı yol sayısı komşuluktan) */
@@ -319,56 +364,26 @@ export function nodeTooltipHtml(n, baglantiSayisi = 0) {
     <div>Bağlı yol: ${baglantiSayisi}</div>`;
 }
 
-/** Seçili yolun bilgi paneli (butonlar mount'ta dinlenir) */
-export function roadInfoHtml(e, dialogVar) {
-  if (!e) return `<p class="map-muted">Ayrıntı için haritada bir yola tıklayın.</p>`;
-  return `<h3>Yol ${kacis(e.id)} ${rozet(e.durum)}</h3>
-    <dl class="map-dl">
-      <dt>Güzergâh</dt><dd>${kacis(e.baslangic_ad || e.baslangic)} – ${kacis(e.bitis_ad || e.bitis)}</dd>
-      <dt>Uzunluk</dt><dd>${sayi(e.uzunluk_km)} km</dd>
-      <dt>Tip</dt><dd>${kacis(TIP_ETIKET[e.tip] || e.tip)}</dd>
-      <dt>En yüksek nokta</dt><dd>${sayi(e.en_yuksek_rakim_m)} m</dd>
-      <dt>Hava bölgesi</dt><dd>${kacis(e.hava_bolgesi)}</dd>
-    </dl>
-    <div class="map-actions">
-      <button type="button" data-eylem="durum" ${dialogVar ? '' : 'disabled title="Durum penceresi kullanılamıyor"'}>Durumu değiştir</button>
-      <button type="button" data-eylem="detay">Detay</button>
-      <button type="button" data-eylem="kapat" class="map-link">Kapat</button>
-    </div>`;
+// ---------------------------------------------------------------------------
+// Gerçek yol güzergâhları: geo/yol-geometri.json (bir kez indirilir)
+// Her yol için [enlem, boylam] noktaları; dosya yoksa iki uç arası düz çizgi.
+// Harita motoru da panodaki küçük yol çizimleri de bunu kullanır.
+// ---------------------------------------------------------------------------
+const GEOMETRI_URL = new URL('../../geo/yol-geometri.json', import.meta.url);
+let geometri = null; // yükleme sözü (Promise)
+let geoVeri = {}; // { Y01: [[lat, lon], ...], _yaklasik: [...] }
+
+export function geometriYukle() {
+  geometri ||= fetch(GEOMETRI_URL)
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}))
+    .then((v) => { geoVeri = v || {}; return geoVeri; });
+  return geometri;
 }
 
-/**
- * Harita ekranının iskeleti. Harita kartı ekranı kaplar; denetimler üstünde
- * yüzen "cam" paneller: sol üst araç çubuğu (Harita/Şema, süzgeçler), sağ üst
- * yakınlaştırma, sol alt açılır lejant, sağda yol bilgi paneli (telefonda alttan).
- */
-export function iskeletHtml(mod = 'harita') {
-  const filtreler = DURUMLAR.map((d) => `<label class="map-chip chip-${d}">
-      <input type="checkbox" data-filtre="${d}" checked>
-      <span class="map-swatch sw-${d}"></span>${DURUM_ETIKET[d]} <b data-sayac="${d}">0</b></label>`).join('');
-  const modBtn = (m, yazi) => `<button type="button" data-mod="${m}" aria-pressed="${mod === m}">${yazi}</button>`;
-  return `<section class="map-view">
-    <div class="map-body">
-      <div class="map-canvas">
-        <div class="map-status">Harita yükleniyor…</div>
-        <div class="map-lf" hidden></div>
-        <div class="map-tooltip" role="tooltip" hidden></div>
-      </div>
-      <div class="map-toolbar">
-        <h2 class="map-title">Harita</h2>
-        <div class="map-mode" role="group" aria-label="Görünüm">${modBtn('harita', 'Harita')}${modBtn('sema', 'Şema')}</div>
-        <div class="map-filters" role="group" aria-label="Yolları duruma göre göster/gizle">${filtreler}</div>
-      </div>
-      <div class="map-zoom" role="group" aria-label="Yakınlaştırma">
-        <button type="button" data-zoom="in" title="Yakınlaştır" aria-label="Yakınlaştır">+</button>
-        <button type="button" data-zoom="out" title="Uzaklaştır" aria-label="Uzaklaştır">−</button>
-        <button type="button" data-zoom="reset" title="Tüm haritayı göster" aria-label="Tüm haritayı göster">⤢</button>
-      </div>
-      <p class="map-notice" role="status" hidden></p>
-      <details class="map-legend" open><summary>Lejant</summary>${legendHtml()}</details>
-      <aside class="map-side" aria-label="Yol bilgisi">
-        <div class="map-info" aria-live="polite"></div>
-      </aside>
-    </div>
-  </section>`;
+/** Yolun çizgisi: dosyada varsa gerçek güzergâh, yoksa iki yerleşim arası düz çizgi */
+export function yolCizgisi(e, a, b) {
+  const g = geoVeri[e.id];
+  if (Array.isArray(g) && g.length >= 2) return g;
+  return [[Number(a.lat), Number(a.lon)], [Number(b.lat), Number(b.lon)]];
 }

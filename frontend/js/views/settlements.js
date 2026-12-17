@@ -8,9 +8,11 @@
 const SIRALAMA = { ad: 'Ada göre', rakim: 'Rakıma göre', nufus: 'Nüfusa göre' };
 const YON = { asc: 'Artan', desc: 'Azalan' };
 
-// Detay başlığındaki simgeler: ilçe merkezi (bina + artı) ve köy (ev)
-const IKON_MERKEZ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V8l8-4 8 4v12"/><path d="M12 9v6M9 12h6M3 20h18"/></svg>';
-const IKON_KOY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v10h12V10M10 20v-5h4v5"/></svg>';
+// Yön düğmelerindeki oklar
+const YON_OK = { asc: '↑', desc: '↓' };
+
+// Sayı + soluk birim: "1.540 m" (rakam eş aralıklı, birim küçük)
+const olcu = (ui, n, birim) => `${ui.formatNumber(n)}<span class="unit">${birim}</span>`;
 
 // =====================================================================
 // YERLEŞİM LİSTESİ
@@ -34,23 +36,21 @@ export async function mountList(el, ctx) {
 
   el.innerHTML = `
     <div class="page-head">
+      <p class="hud-label">02 · Yerleşim yerleri</p>
       <h1>Yerleşimler</h1>
-      <p class="muted">İlçe merkezleri (hepsinde hastane var) ve köyler. Satıra tıklayınca detay açılır.</p>
+      <p class="muted">İlçe merkezleri (hepsinde hastane var) ve köyler. Satıra dokununca detay açılır.</p>
     </div>
 
     <form class="filters" aria-label="Yerleşim filtreleri">
-      <label>İlçe
+      <label class="filter-group"><span class="hud-label">İlçe</span>
         <select name="ilce">${ui.options(meta.ilceler, state.ilce)}</select>
       </label>
-      <label>Tür
-        <select name="tur">${ui.options(['merkez', 'koy'], state.tur, ui.TUR_ETIKET)}</select>
-      </label>
-      <label>Sırala
-        <select name="sirala">${ui.options(Object.keys(SIRALAMA), state.sirala, SIRALAMA, null)}</select>
-      </label>
-      <label>Yön
-        <select name="yon">${ui.options(Object.keys(YON), state.yon, YON, null)}</select>
-      </label>
+      ${ui.segmented({ name: 'tur', label: 'Tür', values: ['merkez', 'koy'], selected: state.tur,
+        labels: { merkez: 'Merkez', koy: 'Köy' } })}
+      ${ui.segmented({ name: 'sirala', label: 'Sırala', values: Object.keys(SIRALAMA), selected: state.sirala,
+        labels: { ad: 'Ad', rakim: 'Rakım', nufus: 'Nüfus' }, empty: null })}
+      ${ui.segmented({ name: 'yon', label: 'Yön', values: Object.keys(YON), selected: state.yon,
+        labels: YON, empty: null, icons: YON_OK })}
       <button type="reset" class="btn">Temizle</button>
     </form>
 
@@ -64,11 +64,16 @@ export async function mountList(el, ctx) {
   // Listeyi sunucudan (filtreli + sıralı) çekip tabloyu çizer
   async function yukle() {
     ctx.setQuery(state); // filtreyi adrese yaz (yenileyince kaybolmasın)
+    ui.syncSegments(form);
     govde.innerHTML = ui.loadingHtml();
     sayac.textContent = '';
     try {
       const liste = await api.listSettlements(state);
-      sayac.textContent = `${liste.length} yerleşim listeleniyor`;
+      const merkez = liste.filter((y) => y.tur === 'merkez').length;
+      const sep = '<span class="result-sep" aria-hidden="true">·</span>';
+      sayac.innerHTML = `<span class="count-chip"><strong>${liste.length}</strong> yerleşim</span>
+        ${sep}<span class="count-chip"><strong>${merkez}</strong> ilçe merkezi</span>
+        ${sep}<span class="count-chip"><strong>${liste.length - merkez}</strong> köy</span>`;
       govde.innerHTML = liste.length
         ? tablo(liste)
         : ui.emptyHtml('Bu filtreye uyan yerleşim yok.');
@@ -92,7 +97,7 @@ export async function mountList(el, ctx) {
         <table class="table">
           <thead><tr>
             <th>Ad</th><th>Tür</th><th>İlçe</th>
-            ${baslik('rakim', 'Rakım (m)')}
+            ${baslik('rakim', 'Rakım')}
             ${baslik('nufus', 'Nüfus')}
             <th>Hastane</th>
           </tr></thead>
@@ -100,10 +105,10 @@ export async function mountList(el, ctx) {
             ${liste.map((y) => `
               <tr class="row-link" data-id="${ui.escapeHtml(y.id)}" tabindex="0">
                 <td class="cell-title"><a href="#/yerlesim/${encodeURIComponent(y.id)}">${ui.escapeHtml(y.ad)}</a>
-                  <small class="muted">${ui.escapeHtml(y.id)}</small></td>
+                  <small class="muted mono">${ui.escapeHtml(y.id)}</small></td>
                 <td class="cell-aside" data-th="Tür">${ui.typeLabel(y.tur)}</td>
                 <td data-th="İlçe">${ui.escapeHtml(y.ilce)}</td>
-                <td class="num" data-th="Rakım (m)">${ui.formatNumber(y.rakim_m)}</td>
+                <td class="num" data-th="Rakım">${olcu(ui, y.rakim_m, 'm')}</td>
                 <td class="num" data-th="Nüfus">${ui.formatNumber(y.nufus)}</td>
                 <td data-th="Hastane">${ui.hospitalMark(y.hastane) || '<span class="muted">Yok</span>'}</td>
               </tr>`).join('')}
@@ -111,6 +116,9 @@ export async function mountList(el, ctx) {
         </table>
       </div>`;
   }
+
+  // Bölmeli seçim düğmeleri gizli select'leri sürer
+  ui.bindSegments(form);
 
   // Filtre değişince yeniden yükle
   form.addEventListener('change', () => {
@@ -180,7 +188,8 @@ export async function mountDetail(el, ctx) {
   }
 
   function geriLink() {
-    return '<p><a class="back" href="#/yerlesimler">← Yerleşim listesi</a></p>';
+    return `<nav class="crumbs" aria-label="Konum"><a href="#/yerlesimler">← Yerleşimler</a>
+      <span aria-hidden="true">/</span><span aria-current="page">${ui.escapeHtml(id)}</span></nav>`;
   }
 
   function cizim(y) {
@@ -191,35 +200,37 @@ export async function mountDetail(el, ctx) {
     return `
       ${geriLink()}
       <header class="detail-head">
-        <span class="detail-icon" aria-hidden="true">${y.tur === 'merkez' ? IKON_MERKEZ : IKON_KOY}</span>
         <div class="detail-title">
-          <h1>${ui.escapeHtml(y.ad)}</h1>
+          <h1>${ui.escapeHtml(y.ad)} <span class="detail-id">${ui.escapeHtml(y.id)}</span></h1>
           <p class="detail-meta">
-            <span class="id-chip">${ui.escapeHtml(y.id)}</span> ${ui.typeLabel(y.tur)}
-            <span>${ui.escapeHtml(y.ilce)}</span> ${ui.hospitalMark(y.hastane)}
+            ${ui.typeLabel(y.tur)} <span>${ui.escapeHtml(y.ilce)}</span> ${ui.hospitalMark(y.hastane)}
           </p>
         </div>
+        <div class="head-acts">${ui.mapLink({ yerlesim: y.id })}</div>
       </header>
 
       <dl class="facts">
-        <div><dt>İlçe</dt><dd>${ui.escapeHtml(y.ilce)}</dd></div>
-        <div><dt>Rakım</dt><dd>${ui.formatNumber(y.rakim_m)}<span class="unit">m</span></dd></div>
-        <div><dt>Nüfus</dt><dd>${ui.formatNumber(y.nufus)}</dd></div>
-        <div><dt>Konum</dt><dd>${ui.escapeHtml(y.lat)}, ${ui.escapeHtml(y.lon)}</dd></div>
-        <div><dt>Bağlı yol</dt><dd>${yollar.length}<span class="unit">(${acikSayisi} açık)</span></dd></div>
+        <div><dt>İlçe</dt><dd class="txt">${ui.escapeHtml(y.ilce)}</dd></div>
+        <div><dt>Rakım</dt><dd>${olcu(ui, y.rakim_m, 'm')}</dd></div>
+        <div><dt>Nüfus</dt><dd>${ui.formatNumber(y.nufus)}<span class="unit">kişi</span></dd></div>
+        <div><dt>Konum</dt><dd class="coord">${ui.escapeHtml(y.lat)}<span class="unit">K</span><br>${ui.escapeHtml(y.lon)}<span class="unit">D</span></dd></div>
+        <div><dt>Bağlı yol</dt><dd>${yollar.length}<span class="unit">${acikSayisi} açık</span></dd></div>
       </dl>
 
       ${acikSayisi === 0 && yollar.length > 0
-        ? '<div class="state state-error" role="alert">Bu yerleşime açık yol yok — ulaşım riskli.</div>'
+        ? `<div class="state state-error" role="alert"><div><p class="hud-label">Uyarı</p>
+            <p>Bu yerleşime açık yol yok — ulaşım riskli.</p></div></div>`
         : ''}
 
       <section class="card">
-        <h2>Bağlı yollar</h2>
+        <div class="card-head"><h2>Bağlı yollar</h2>
+          <p class="muted">${yollar.length} yol · ${acikSayisi} açık</p></div>
         ${yollar.length ? yolTablosu(yollar) : ui.emptyHtml('Bu yerleşime bağlı yol yok.')}
       </section>
 
       <section class="card">
-        <h2>Komşu yerleşimler</h2>
+        <div class="card-head"><h2>Komşu yerleşimler</h2>
+          <p class="muted">Tek yolla ulaşılan yerler</p></div>
         ${komsular.length ? komsuListesi(komsular) : ui.emptyHtml('Komşu yerleşim yok.')}
       </section>`;
   }
@@ -236,35 +247,37 @@ export async function mountDetail(el, ctx) {
           <tbody>
             ${yollar.map((r) => `
               <tr>
-                <td class="cell-title"><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
+                <td class="cell-title id-cell"><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
                 <td class="cell-wide" data-th="Gittiği yer">${r.komsu
                   ? `<a href="#/yerlesim/${encodeURIComponent(r.komsu.id)}">${ui.escapeHtml(r.komsu.ad)}</a>
                      <small class="muted">${ui.escapeHtml(r.komsu.ilce)}</small>`
                   : '—'}</td>
-                <td class="num" data-th="Uzunluk">${ui.formatNumber(r.uzunluk_km)} km</td>
+                <td class="num" data-th="Uzunluk">${olcu(ui, r.uzunluk_km, 'km')}</td>
                 <td data-th="Tip">${ui.escapeHtml(ui.TIP_ETIKET[r.tip] || r.tip)}</td>
-                <td class="num" data-th="En yüksek nokta">${ui.formatNumber(r.en_yuksek_rakim_m)} m</td>
+                <td class="num" data-th="En yüksek nokta">${olcu(ui, r.en_yuksek_rakim_m, 'm')}</td>
                 <td data-th="Hava bölgesi">${ui.escapeHtml(r.hava_bolgesi)}</td>
                 <td class="cell-aside" data-th="Durum">${ui.statusBadge(r.durum)}</td>
-                <td><button type="button" class="btn btn-small" data-yol="${ui.escapeHtml(r.id)}">Durum değiştir</button></td>
+                <td><span class="row-acts"><button type="button" class="btn btn-small" data-yol="${ui.escapeHtml(r.id)}">Durum değiştir</button>${ui.mapLink({ yol: r.id }, true)}</span></td>
               </tr>`).join('')}
           </tbody>
         </table>
       </div>`;
   }
 
-  // Komşu kartları: hangi yolla, kaç km, yol durumu ne
+  // Komşu satırları: ad + tür | ilçe · rakım | hangi yolla, kaç km, yol durumu
   function komsuListesi(komsular) {
     return `
       <ul class="neighbor-list">
         ${komsular.map((k) => `
           <li class="neighbor">
-            <a class="neighbor-name" href="#/yerlesim/${encodeURIComponent(k.id)}">${ui.escapeHtml(k.ad)}</a>
-            ${ui.typeLabel(k.tur)}
-            <span class="neighbor-meta">${ui.escapeHtml(k.ilce)} · ${ui.formatNumber(k.rakim_m)} m rakım</span>
+            <span class="neighbor-main">
+              <a class="neighbor-name" href="#/yerlesim/${encodeURIComponent(k.id)}">${ui.escapeHtml(k.ad)}</a>
+              ${ui.typeLabel(k.tur)}
+            </span>
+            <span class="neighbor-meta">${ui.escapeHtml(k.ilce)} · <span class="mono">${olcu(ui, k.rakim_m, 'm')}</span> rakım</span>
             <span class="neighbor-road">
-              <a href="#/yol/${encodeURIComponent(k.yol_id)}">${ui.escapeHtml(k.yol_id)}</a>
-              <span>${ui.formatNumber(k.uzunluk_km)} km</span> ${ui.statusBadge(k.durum)}
+              <a class="id-cell" href="#/yol/${encodeURIComponent(k.yol_id)}">${ui.escapeHtml(k.yol_id)}</a>
+              <span class="mono">${olcu(ui, k.uzunluk_km, 'km')}</span> ${ui.statusBadge(k.durum)}
             </span>
           </li>`).join('')}
       </ul>`;

@@ -1,0 +1,43 @@
+# Testler (ister 2.7): her push'ta (tüm dallar) ve her Pull Request'te
+# `npm test` otomatik çalışır. Bağımlılık yok → `npm ci` gerekmez.
+# Node 24: canlı demo (Dockerfile node:24) ile aynı; Node 26: geliştirme makinesi.
+# node:sqlite her iki sürümde de bayraksız çalışır.
+name: Testler
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch: # Actions sekmesinden elle çalıştırma
+
+permissions:
+  contents: read
+
+# Aynı dalda yeni push gelince eski koşu iptal edilir
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: npm test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', '26']
+    steps:
+      - name: Kodu al
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Sözdizimi kontrolü (node --check)
+        run: for f in backend/*.js backend/test/*.js; do node --check "$f"; done
+
+      - name: Testler
+        run: npm test
