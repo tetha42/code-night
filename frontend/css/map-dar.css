@@ -1,0 +1,135 @@
+/* Kış Kalkanı — Harita göstergesi: demo hapı, opak yedekler, hareket azaltma, dar ekran
+   ≤ 900 px: harita üstte (en az 55vh), göstergeler altında tam genişlik levhalar;
+   seçili yol ekranın altından açılan sayfa (tutamaklı). Yatay taşma yok. */
+
+/* Demo modunda kabuk altta ortada küçük bir hap gösterir: alt panel onun üstünde dursun */
+body:has(.demo-banner:not([hidden])) .map-view { --pn-alt: 60px; }
+body:has(.demo-banner:not([hidden])) .map-view .hd-ray { bottom: 16px; }
+
+/* ---------- Opak yedek: bulanıklık yoksa veya saydamlık azaltılmışsa ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .map-view :is(.hud, .hd-grup, .map-notice, .map-tooltip, .lf-ipucu) { background: var(--h-solid); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .map-view :is(.hud, .hd-grup, .map-notice, .map-tooltip, .lf-ipucu) {
+    background: var(--h-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .map-view .hd-doku { display: none; }
+  .pn-baslik { padding: 8px 12px; border-radius: var(--h-r-sm); background: var(--h-solid); text-shadow: none; }
+}
+
+/* ---------- Hareket azaltma: geçiş ve animasyon yok ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .map-view *,
+  .map-view *::before,
+  .map-view *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- Kısa ekran (masaüstü/tablet yatay): ibre küçülür, ray bütünüyle kayar ---------- */
+@media (min-width: 901px) and (max-height: 820px) {
+  .hd-ibre { width: 164px; }
+  .hd-ibre-sayi { font-size: 2.25rem; }
+  .hd-bolme { min-height: 88px; }
+  .hd-bolme-sayi { font-size: 2.125rem; }
+}
+@media (min-width: 901px) and (max-height: 680px) {
+  /* Çok kısa ekran: ray bütünüyle kayar (köşe işaretleri kesilmesin diye 4 px pay) */
+  .map-view .hd-ray { overflow-y: auto; overscroll-behavior: contain; margin: -4px; padding: 4px; }
+  .map-view .hd-yollar { flex: none; }
+  .hd-yol-liste { overflow: visible; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* ---------- Orta genişlik (tablet yatay): başlık küçülür ---------- */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .map-view { --hd-sag-w: 268px; }
+  .pn-baslik .map-title { font-size: 2rem; }
+  .hd-serit-kim { display: none; } /* yer dar: kim, ekran okuyucu etiketinde kalır */
+}
+
+/* ---------- Dar ekran (tablet dikey, telefon) ---------- */
+@media (max-width: 900px) {
+  .map-view {
+    --pn-gap: 12px;
+    height: auto;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 24px;
+  }
+  /* Harita kutusu: ekranın üst kısmı */
+  .map-stage {
+    position: relative;
+    inset: auto;
+    flex: none;
+    order: 1;
+    height: 58vh;
+    height: 58dvh;
+    min-height: 340px;
+  }
+  .map-view :is(.pn-baslik, .hd-ray, .hud.hd-uyarilar, .hud.pn-gecmis) {
+    position: static;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0 var(--pn-gap);
+  }
+  /* Sıra: başlık → uyarılar → son değişiklik → ağ durumu (uzun yol listesi en sonda) */
+  .map-view .pn-baslik { order: 2; margin-top: 8px; text-shadow: none; }
+  .pn-baslik .map-title { font-size: 2rem; }
+  .map-view .hd-ray { order: 5; }
+  .map-view .hd-yollar { flex: none; }
+  .hd-yol-liste { overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .map-view .hd-uyarilar { order: 3; }
+  .map-view .hd-uyarilar.is-bos { align-self: flex-start; }
+  .map-view .pn-gecmis { order: 4; width: auto; overflow: hidden; }
+  .hd-serit { flex-wrap: wrap; gap: 4px 10px; padding: 12px 16px; white-space: normal; }
+  .hd-serit-not { flex: 1 1 100%; }
+  .hd-serit-kim { display: none; }
+  .map-view.has-secim .pn-gecmis { display: block; }
+
+  /* Harita üstündeki denetimler kutunun içinde kalır */
+  .hd-araclar { right: 12px; bottom: 28px; }
+  .hd-grup:first-child { display: none; } /* telefonda iki parmakla yakınlaştırma yeter */
+  .map-view .hd-menu { max-height: calc(58dvh - 60px); }
+  .map-view .map-notice { top: 12px; left: 12px; right: 12px; max-width: none; }
+  .hd-konum { display: none; }
+
+  /* Seçili yol: ekranın altından açılan sayfa (tutamaklı) */
+  .map-view .map-side {
+    position: fixed;
+    z-index: 60;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: 72vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px 20px 20px;
+    background: var(--h-solid);
+    animation: hd-yukari 0.28s var(--h-ease);
+  }
+  .hd-tutamak { display: block; width: 40px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: var(--h-line-2); }
+  .hd-id { font-size: 2.5rem; }
+  .hd-olcu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hd-olcu > div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .hd-olcu > div:nth-child(n + 3) { border-top: 1px solid var(--h-line-soft); }
+  .map-actions button { flex: 1 1 auto; justify-content: center; }
+  .map-actions .is-sessiz { margin-left: 0; }
+  /* Sayfa açıkken altta kalan içerik sayfanın arkasında kalmasın */
+  .map-view.has-secim { padding-bottom: 300px; }
+}
+@keyframes hd-yukari { from { transform: translateY(24px); opacity: 0; } }
+
+@media (max-width: 480px) {
+  .hd-bolme { padding: 8px 6px 8px 8px; }
+  .hd-bolme-ad { letter-spacing: 0.08em; }
+  .hd-bolme-sayi { font-size: 2.125rem; }
+  .hd-uclar { font-size: 0.9375rem; }
+}

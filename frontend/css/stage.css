@@ -1,0 +1,189 @@
+/* stage.css — Tek ekran: kalıcı harita sahnesi + haritanın üstünde cam sayfalar
+   Harita (#stage) bir kez kurulur ve bütün sekmelerde arkada yaşar (app.js).
+   Harita sekmesi: göstergeler (HUD) görünür, sahne dokunmaya açık.
+   Diğer sekmeler: göstergeler kısa bir solmayla gizlenir, sayfa içeriği
+   göstergelerle aynı cam tarifinde paneller olarak haritanın üstünde yüzer;
+   harita kımıldamaz, dokunmayı almaz (inert), sayfa kendi kutusunda kayar. */
+
+/* ---------- Sahne: ekranı kaplar, her şeyin arkasında ---------- */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+.stage > .map-view { height: 100vh; height: 100dvh; }
+/* Sayfalarda hafif karartma + kenar kararması (okunurluk); harita sekmesinde yok */
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(3, 6, 9, 0.34), rgba(3, 6, 9, 0.18) 40%, rgba(3, 6, 9, 0.4)),
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent 50%, rgba(0, 0, 0, 0.42) 100%);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+}
+body:not([data-route="harita"]) .stage { pointer-events: none; }
+body:not([data-route="harita"]) .stage::after { opacity: 1; }
+/* Harita modülü hiç açılamadıysa sayfalar düz koyu zeminde kalır */
+body[data-sahne="yok"] .stage { display: none; }
+
+/* ---------- Göstergeler: yalnız harita sekmesinde ---------- */
+.stage .map-view :is(.pn-baslik, .hd-ray, .hd-uyarilar, .map-side, .pn-gecmis, .hd-araclar, .map-notice, .hd-konum, .map-tooltip) {
+  transition: opacity 0.2s var(--ease), visibility 0s;
+}
+body:not([data-route="harita"]) .stage .map-view :is(.pn-baslik, .hd-ray, .hd-uyarilar, .map-side, .pn-gecmis, .hd-araclar, .map-notice, .hd-konum, .map-tooltip) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s var(--ease), visibility 0s 0.2s;
+}
+/* MapLibre künyesi sayfaların arkasında kalabalık etmesin (harita sekmesinde görünür) */
+body:not([data-route="harita"]) .stage .maplibregl-ctrl-bottom-right { opacity: 0; }
+
+/* ---------- Sayfa kutusu ---------- */
+#app { position: relative; z-index: 1; }
+body[data-route="harita"] #app { display: none; }
+body[data-route="harita"][data-sahne="yok"] #app { display: block; }
+
+/* Geniş ekran: bar sabit, sayfa barın altından başlayan kendi kutusunda kayar
+   (harita ve bar yerinde kalır; tablo başlıkları kutunun üstüne yapışır) */
+@media (min-width: 901px) {
+  body { height: 100vh; height: 100dvh; overflow: hidden; }
+  body:not([data-route="harita"]) #app {
+    position: fixed;
+    inset: var(--topbar-h) 0 0 0;
+    max-width: none;
+    margin: 0;
+    padding: 16px max(24px, calc((100% - 1180px) / 2)) 96px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+@media (min-width: 1100px) {
+  /* Başlık kutunun en üstüne yapışır (iç boşluğun üstüne: satırlar başlığın üstünde görünmesin) */
+  body:not([data-route="harita"]) #app .table th { top: -16px; }
+}
+
+/* ---------- Cam paneller: göstergelerle aynı tarif ---------- */
+/* saydam zemin (--hud-panel) + bulanıklık (--hud-blur) + 1 px saç teli + --hud-r köşe */
+.view :is(.page-head, .detail-head, .card, .facts),
+.view > .state:not(.state-error),
+.view .list-body > .state:not(.state-error),
+.view > .crumbs,
+.view .result-count:not(:empty) {
+  background: var(--hud-panel);
+  -webkit-backdrop-filter: var(--hud-blur);
+  backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-line);
+  border-radius: var(--hud-r);
+  box-shadow: var(--hud-highlight), 0 18px 40px -28px rgba(0, 0, 0, 0.8);
+}
+.view .state-error:not(.card *) { -webkit-backdrop-filter: var(--hud-blur); backdrop-filter: var(--hud-blur); }
+.view .filters,
+.view .table-wrap { box-shadow: var(--hud-highlight), 0 18px 40px -28px rgba(0, 0, 0, 0.8); }
+
+/* Başlık paneli: ad + kısa açıklama */
+.view .page-head { gap: 8px; margin-bottom: 12px; padding: 22px 28px 24px; }
+.view .page-head h1 { font-size: 2.5rem; }
+/* İz (← Yollar / Y16) ve sonuç sayacı: ince cam kapsüller */
+.view > .crumbs { width: fit-content; margin: 0 0 12px; padding: 0 16px 0 8px; }
+.view > .crumbs a { padding: 0 8px; }
+.view .result-count:not(:empty) { width: fit-content; margin: 12px 0; padding: 10px 16px; }
+.view .result-count:empty { margin: 6px 0; }
+/* Detay başlığı paneli */
+.view .detail-head { margin-bottom: 12px; padding: 24px 28px; }
+.view .card { margin-top: 12px; }
+
+/* Gösterge şeridi: hücreler saydam, ayırıcılar saç teli (opak karo yok) */
+.view .facts { gap: 0; margin-bottom: 0; }
+.view .facts > div {
+  background: transparent;
+  box-shadow: inset -1px 0 0 var(--hud-line-soft), inset 0 -1px 0 var(--hud-line-soft);
+  margin: 0 -1px -1px 0; /* dış kenardaki ayırıcılar kutunun saç telinin altında kalır */
+}
+
+/* Tablo başlığı: camın üstünde koyu şerit; yapışınca altından kayan satırları örter
+   (tablo hücresinde bulanıklık çalışmadığı için neredeyse opak) */
+.view .table th { background: rgba(7, 10, 14, 0.9); }
+.view .card .table th { background: rgba(7, 10, 14, 0.4); }
+.view .table tbody tr:hover { background: rgba(160, 220, 255, 0.05); }
+
+/* Satır eylemleri: "Durum değiştir" + "Haritada göster" yan yana */
+.row-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.btn-ikon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  flex: none;
+}
+.btn-ikon svg { width: 20px; height: 20px; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.head-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+a.btn:hover { text-decoration: none; }
+
+/* Pencere: aynı cam, arka plan haritası hafifçe bulanık görünür */
+.dialog::backdrop {
+  -webkit-backdrop-filter: blur(4px) brightness(0.8);
+  backdrop-filter: blur(4px) brightness(0.8);
+}
+
+/* Orta genişlik: tablo sıkışmasın — hücre boşlukları daralır; tabloda "Haritada göster"
+   simgesi gizlenir (yol detayında ve telefondaki kartlarda durur) */
+@media (min-width: 721px) and (max-width: 1179px) {
+  .view .table th, .view .table td { padding-inline: 10px; }
+  .view .table thead tr th:first-child, .view .table td:first-child { padding-left: 18px; }
+}
+@media (min-width: 721px) and (max-width: 1099px) {
+  .row-acts .btn-ikon { display: none; }
+}
+
+/* ---------- Dar ekran (≤ 900 px) ---------- */
+@media (max-width: 900px) {
+  /* Harita sekmesi: bugünkü yığılmış düzen (harita üstte, paneller altında; sayfa kayar) */
+  body[data-route="harita"] .stage { position: relative; z-index: auto; }
+  body[data-route="harita"] .stage > .map-view { height: auto; }
+  /* Diğer sekmeler: harita ekranı kaplar, arkada sabit kalır; sayfa belgeyle kayar */
+  body:not([data-route="harita"]) .stage .map-view { display: block; height: 100dvh; padding: 0; overflow: hidden; }
+  body:not([data-route="harita"]) .stage .map-stage { position: absolute; inset: 0; height: auto; min-height: 0; }
+  body:not([data-route="harita"]) .stage .map-view .map-side { animation: none; }
+  .view .page-head { padding: 18px 18px 20px; }
+  .view .page-head h1 { font-size: 2.125rem; }
+  .view .detail-head { padding: 18px; }
+  .demo-banner ~ #app { padding-bottom: 96px; }
+}
+@media (max-width: 720px) {
+  /* Kartlara dönen tablo: tek cam kutu, kartlar içinde (tek bulanıklık katmanı) */
+  .view .list-body > .table-wrap {
+    padding: 10px;
+    background: var(--hud-panel);
+    -webkit-backdrop-filter: var(--hud-blur);
+    backdrop-filter: var(--hud-blur);
+    border: 1px solid var(--hud-line);
+    border-radius: var(--hud-r);
+  }
+  .view .list-body > .table-wrap .table tr { background: rgba(10, 16, 24, 0.32); }
+  .view .table td[data-th="Değişiklik"] { grid-column: 1 / -1; } /* "Riskli → Kapalı" yarım hücreye sığmaz */
+  .view .facts > div { min-height: 92px; }
+  .table td:last-child:has(> .row-acts) { grid-column: 1 / -1; }
+  .row-acts { justify-content: stretch; }
+  .row-acts > .btn:not(.btn-ikon) { flex: 1; }
+}
+
+/* Saydamlık azaltılmışsa: düz koyu yüzeyler, karartma güçlü */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .view :is(.page-head, .detail-head, .card, .facts, .state, .filters, .table-wrap, .result-count:not(:empty)),
+  .view > .crumbs { background: var(--hud-solid); }
+  body:not([data-route="harita"]) .stage::after { background: rgba(3, 6, 9, 0.7); }
+}
+/* Hareket azaltma: solma yok, anında geçiş */
+@media (prefers-reduced-motion: reduce) {
+  .stage::after,
+  .stage .map-view :is(.pn-baslik, .hd-ray, .hd-uyarilar, .map-side, .pn-gecmis, .hd-araclar, .map-notice, .hd-konum, .map-tooltip) { transition: none !important; }
+  body:not([data-route="harita"]) .view > * { animation: none; }
+}
