@@ -1,10 +1,13 @@
 // Kış Kalkanı — 3B harita: stil (zemin kaynakları, renk düzeltme, yol katmanları) ve veri
 // map-gl.js haritayı kurar; bu dosya yalnız "neyin, nasıl çizileceğini" tanımlar.
+// Ekrandaki yerleşim (rozet, ad, kadraj, tıklama, yana kayma) → map-gl-duzen.js
+// Çalışan haritada katman süzgeçleri ve zemin değişimi de burada (dosyanın sonu).
 // Zemin: Esri uydu görüntüsü koyu grafit tona çekilir, su siyaha yaklaşır;
 // yükseklik (AWS Terrain Tiles) hem 3B arazi hem gölgelendirme (hillshade) için kullanılır.
 // Yollar: koyu kenar + durum renkli çekirdek + yumuşak parıltı. Neon yok, ince ve net.
 
 import { geometriYukle, yolCizgisi } from './map-geo.js';
+import { KAY_DURAK, kaymaHesapla } from './map-gl-duzen.js';
 
 // ---------------------------------------------------------------------------
 // Gerçek yol güzergâhları: dosya (frontend/geo/yol-geometri.json) map-geo.js'te bir kez indirilir.
@@ -19,50 +22,6 @@ export function geometriHazir() {
 
 /** Güzergâh yaklaşık mı? (gerçek yol bulunamadı ya da dosyada yok → düz çizgi) */
 export const yaklasikMi = (id, cizgi) => yaklasikListe.includes(id) || cizgi.length < 3;
-
-/** Çizginin uzunluğa göre tam ortası: { nokta: [lat, lon], a, b } (a→b = ortanın düştüğü parça) */
-function ortaBul(latlngs) {
-  const k = Math.cos((latlngs[0][0] * Math.PI) / 180); // boylam düzeltmesi
-  const parca = latlngs.slice(1).map((p, i) => Math.hypot(p[0] - latlngs[i][0], (p[1] - latlngs[i][1]) * k));
-  let kalan = parca.reduce((x, y) => x + y, 0) / 2;
-  for (let i = 0; i < parca.length; i++) {
-    const [a, b] = [latlngs[i], latlngs[i + 1]];
-    if (kalan <= parca[i]) {
-      const t = parca[i] ? kalan / parca[i] : 0;
-      return { nokta: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], a, b };
-    }
-    kalan -= parca[i];
-  }
-  const n = latlngs.length;
-  return { nokta: latlngs[n - 1], a: latlngs[Math.max(0, n - 2)], b: latlngs[n - 1] };
-}
-
-
-// Yana kaymanın yakınlığa göre çarpanı: [yakınlık, çarpan]. Hem çizgi katmanları hem rozet bunu kullanır.
-const KAY_DURAK = [[8, 0.7], [11, 1], [15, 1.5]];
-function kayCarpan(z) {
-  if (z <= KAY_DURAK[0][0]) return KAY_DURAK[0][1];
-  for (let i = 1; i < KAY_DURAK.length; i++) {
-    const [z0, c0] = KAY_DURAK[i - 1], [z1, c1] = KAY_DURAK[i];
-    if (z <= z1) return c0 + ((c1 - c0) * (z - z0)) / (z1 - z0);
-  }
-  return KAY_DURAK[KAY_DURAK.length - 1][1];
-}
-
-/**
- * Durum rozetinin yeri: yolun ortası, çizgiyle aynı yana kaymış (rozet kendi çizgisinin üstünde dursun).
- * Kayma ekran pikselidir; o yakınlıktaki metre karşılığı kadar çizgi yönünün sağına gidilir.
- * Döner: (yakınlık) → [lon, lat]
- */
-export function rozetYeri(f) {
-  const { nokta: [lat, lon], a, b } = ortaBul(f.geometry.coordinates.map(([x, y]) => [y, x]));
-  const kay = f.properties.kay || 0, k = Math.cos((lat * Math.PI) / 180);
-  const dx = (b[1] - a[1]) * k, dy = b[0] - a[0], boy = Math.hypot(dx, dy) || 1; // doğu, kuzey
-  return (z) => {
-    const m = (kay * kayCarpan(z) * 40075016.686 * k) / (512 * 2 ** z); // px → metre
-    return [lon + ((dy / boy) * m) / (111320 * k), lat - ((dx / boy) * m) / 111320];
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Renkler: kabuğun CSS değişkenlerinden (yoksa sabit yedek)
@@ -83,60 +42,7 @@ export function renkler() {
 // Yol tipine göre çekirdek kalınlığı (px, yakınlık 10 civarında)
 const TIP_GENISLIK = { asfalt: 3.4, stabilize: 2.6, toprak: 2 };
 
-// ---------------------------------------------------------------------------
-// Aynı hattı paylaşan yollar: çizgiler üst üste binince alttaki yolun durumu görünmez.
-// Çakışan yollara farklı yana kayma (px) verilir; ikisinin rengi de yan yana okunur.
-// Kayma çizgi yönüne göredir: ortak hatta ters yönde çizilen iki yolda ekrandaki aralık
-// |a + b|, aynı yönde |a − b| olur. Atama bu aralığı her çift için en az ARALIK px tutar.
-// ---------------------------------------------------------------------------
-const ARALIK = 5; // yan yana iki çizginin merkezleri arası (px, yakınlık 11)
-const ADAY = [0, ARALIK, -ARALIK, 2 * ARALIK, -2 * ARALIK, 3 * ARALIK, -3 * ARALIK];
-const ORNEK_M = 150, YAKIN_M = 40, ORTAK_EN_AZ = 2; // 2 örnek ≈ 300 m ortak hat
-let kaymaOnbellek = { anahtar: '', deger: {} };
-
-/** { id: [[lat, lon], ...] } → { id: kayma px }. Saf fonksiyon; sonuç girdi sırasından bağımsız. */
-export function kaymaHesapla(cizgiler) {
-  const k = Math.cos((38.5 * Math.PI) / 180);
-  const yol = Object.keys(cizgiler).sort().map((id) => {
-    const p = cizgiler[id].map(([lat, lon]) => [lon * k * 111320, lat * 111320]); // metre düzlemi
-    const ornek = []; // hat boyunca eşit aralıklı (ORNEK_M) noktalar: [x, y, yön x, yön y]
-    let kalan = 0; // bir sonraki örneğe kalan mesafe
-    for (let i = 1; i < p.length; i++) {
-      const dx = p[i][0] - p[i - 1][0], dy = p[i][1] - p[i - 1][1], boy = Math.hypot(dx, dy);
-      for (; kalan <= boy; kalan += ORNEK_M) ornek.push([p[i - 1][0] + (dx * kalan) / boy, p[i - 1][1] + (dy * kalan) / boy, dx, dy]);
-      kalan -= boy;
-    }
-    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
-    return { id, p, ornek, kutu: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
-  });
-  const uzaklik = ([x, y], [ax, ay], [bx, by]) => {
-    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
-  };
-  // a'nın örneklerinden kaçı b'nin hattına YAKIN_M'den yakın → [sayı, yön oyu (+ aynı, − ters)]
-  const ortak = (a, b) => {
-    let n = 0, yon = 0;
-    for (const q of a.ornek) {
-      const i = b.p.findIndex((s, j) => j && uzaklik(q, b.p[j - 1], s) < YAKIN_M);
-      if (i < 1) continue;
-      n++;
-      yon += Math.sign(q[2] * (b.p[i][0] - b.p[i - 1][0]) + q[3] * (b.p[i][1] - b.p[i - 1][1]));
-    }
-    return [n, yon];
-  };
-  const ayrik = (a, b) => a.kutu[0] > b.kutu[2] + YAKIN_M || b.kutu[0] > a.kutu[2] + YAKIN_M || a.kutu[1] > b.kutu[3] + YAKIN_M || b.kutu[1] > a.kutu[3] + YAKIN_M;
-  const sonuc = {};
-  yol.forEach((a, i) => {
-    const komsu = []; // [komşunun kayması, ters yönde mi]
-    for (const b of yol.slice(0, i)) {
-      if (ayrik(a, b)) continue;
-      const [n1, y1] = ortak(a, b), [n2, y2] = ortak(b, a);
-      if (Math.max(n1, n2) >= ORTAK_EN_AZ) komsu.push([sonuc[b.id], y1 + y2 < 0]);
-    }
-    sonuc[a.id] = ADAY.find((v) => komsu.every(([o, ters]) => Math.abs(ters ? v + o : v - o) >= ARALIK)) ?? 0;
-  });
-  return sonuc;
-}
+let kaymaOnbellek = { anahtar: '', deger: {} }; // yana kaymalar (map-gl-duzen.js) yalnız geometri değişince hesaplanır
 
 /** Graf → GeoJSON (yol başına bir çizgi; özellikler katman ifadelerinde kullanılır) */
 export function yolGeoJson(graph) {
@@ -307,78 +213,38 @@ function yolKatmanlari(r) {
 }
 
 /** Rota vurgusu varken yolun saydamlığı: tutulanlar normal, diğerleri soluk */
-export function opaklik([normal, soluk], tut) {
+function opaklik([normal, soluk], tut) {
   return tut ? ['case', ['in', ['get', 'id'], ['literal', tut]], normal, soluk] : normal;
 }
 
 // ---------------------------------------------------------------------------
-// Kadraj: noktaların ekrandaki kutusu panellerin arasındaki boş alanı doldursun
+// Çalışan haritada katman ayarları (map-gl.js çağırır)
 // ---------------------------------------------------------------------------
 /**
- * Eğik bakışta uzak kısım küçük görünür; fitBounds bunu bilmez. Bu yüzden noktalar ekrana
- * izdüşürülür, yakınlık ve merkez birkaç adımda düzeltilir. Kamera yerinde bırakılır,
- * hedef kamera döner. p = kenar boşlukları (px), yazi[i] = i. noktanın sağındaki ad genişliği.
+ * Görünürlük süzgeci, seçim ve rota vurgusu. d = { filtre: { acik, riskli, kapali, tip }, secili, vurgu: [id] }
+ * Döner: rota/seçim varken soluklaşmayan yol id'leri (yoksa null) — işaretleri soldurmak için.
  */
-export function kadrajHesapla(map, noktalar, p, { pitch, bearing }, enFazla = 15, yazi = []) {
-  const once = { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
-  const { clientWidth: W, clientHeight: H } = map.getContainer();
-  const pay = 16; // işaretin kendi yarıçapı + nefes payı
-  const alan = { x1: p.left + pay, x2: W - p.right - pay, y1: p.top + pay, y2: H - p.bottom - pay };
-  const lon = noktalar.map((n) => n[0]), lat = noktalar.map((n) => n[1]);
-  const orta = [(Math.min(...lon) + Math.max(...lon)) / 2, (Math.min(...lat) + Math.max(...lat)) / 2];
-  map.jumpTo({ center: orta, pitch, bearing, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
-  for (let i = 0; i < 5; i++) {
-    const ek = noktalar.map((n) => map.project(n));
-    const x1 = Math.min(...ek.map((q) => q.x)), x2 = Math.max(...ek.map((q, k) => q.x + (yazi[k] || 0)));
-    const y1 = Math.min(...ek.map((q) => q.y)), y2 = Math.max(...ek.map((q) => q.y));
-    const f = Math.min(4, Math.max(0.25, Math.min((alan.x2 - alan.x1) / Math.max(30, x2 - x1), (alan.y2 - alan.y1) / Math.max(30, y2 - y1))));
-    // Kutunun ortası alanın ortasına gelsin: o kadar kaydırılmış ekran noktası yeni merkez olur
-    const dx = (x1 + x2) / 2 - (alan.x1 + alan.x2) / 2, dy = (y1 + y2) / 2 - (alan.y1 + alan.y2) / 2;
-    map.jumpTo({ center: map.unproject([W / 2 + dx, H / 2 + dy]), zoom: Math.min(enFazla, map.getZoom() + Math.log2(f) * 0.92) });
+export function katmanlariUygula(map, d) {
+  const durumlar = ['acik', 'riskli', 'kapali'].filter((x) => d.filtre[x] !== false);
+  const gorunur = ['all', ['in', ['get', 'durum'], ['literal', durumlar]]];
+  if (d.filtre.tip) gorunur.push(['==', ['get', 'tip'], d.filtre.tip]);
+  const sec = ['==', ['get', 'id'], d.secili || ''];
+  const tut = d.vurgu.length ? [...d.vurgu, ...(d.secili ? [d.secili] : [])] : null; // soluklaşmayanlar
+  for (const k of YOL_KATMAN) {
+    const taban = k.id === 'yol-rota' ? ['in', ['get', 'id'], ['literal', d.vurgu]]
+      : k.taban === false ? sec : k.taban;
+    map.setFilter(k.id, ['all', taban, gorunur]);
+    if (k.opak) map.setPaintProperty(k.id, 'line-opacity', opaklik(k.opak, tut));
   }
-  const hedef = { center: map.getCenter(), zoom: map.getZoom(), pitch, bearing };
-  map.jumpTo(once);
-  return hedef;
+  return tut;
 }
 
-// ---------------------------------------------------------------------------
-// Yerleşim adları: çakışma önleyici yerleşim (ekran pikselinde, her kamera hareketinden sonra)
-// ---------------------------------------------------------------------------
-/**
- * isaretler: [{ el, ad, merkez }] — el = işaretin kökü, ad = ad yazısı.
- * alan: panellerin kapatmadığı ekran bölgesi {x1, x2, y1, y2}; ad bunun dışına taşmasın.
- * engel: adın üstüne binmemesi gereken başka öğeler (yol rozetleri).
- * Sağ, sol, üst, alt sırayla denenir; köy adı hiçbir yere sığmazsa gizlenir
- * (gerçek haritalardaki gibi: yakınlaşınca yer açılır). Hastane adları her zaman görünür.
- */
-export function etiketleriYerlestir(isaretler, alan, engel = []) {
-  // Ekranda kaplanan kutular: önce rozetler
-  const dolu = engel.filter((el) => !el.hidden).map((el) => {
-    const k = el.getBoundingClientRect();
-    return { x1: k.left, x2: k.right, y1: k.top, y2: k.bottom };
-  });
-  const cakisir = (k) => dolu.some((o) => k.x1 < o.x2 && k.x2 > o.x1 && k.y1 < o.y2 && k.y2 > o.y1);
-  // Önce bütün işaretlerin kendisi: hiçbir ad başka bir işaretin üstüne yazılmasın
-  const merkezler = isaretler.map((i) => {
-    const k = i.el.getBoundingClientRect();
-    const c = { x: k.left + k.width / 2, y: k.top + k.height / 2, r: i.merkez ? 12 : 5 };
-    dolu.push({ x1: c.x - c.r, x2: c.x + c.r, y1: c.y - c.r, y2: c.y + c.r });
-    return c;
-  });
-  // Hastaneler önce yer seçer
-  const sira = isaretler.map((i, k) => [i, merkezler[k]]).sort((a, b) => b[0].merkez - a[0].merkez);
-  for (const [i, c] of sira) {
-    const w = i.ad.offsetWidth, h = i.ad.offsetHeight, bos = c.r + 6;
-    const yer = {
-      sag: { x1: c.x + bos, x2: c.x + bos + w, y1: c.y - h / 2, y2: c.y + h / 2 },
-      sol: { x1: c.x - bos - w, x2: c.x - bos, y1: c.y - h / 2, y2: c.y + h / 2 },
-      ust: { x1: c.x - w / 2, x2: c.x + w / 2, y1: c.y - bos - h, y2: c.y - bos },
-      alt: { x1: c.x - w / 2, x2: c.x + w / 2, y1: c.y + bos, y2: c.y + bos + h },
-    };
-    const icinde = (k) => !alan || (k.x1 >= alan.x1 && k.x2 <= alan.x2 && k.y1 >= alan.y1 && k.y2 <= alan.y2);
-    const secim = Object.keys(yer).find((k) => icinde(yer[k]) && !cakisir(yer[k])) || (i.merkez ? 'sag' : null);
-    i.el.dataset.yon = secim || 'sag'; // CSS adı bu yöne koyar (map-gl.css)
-    i.ad.classList.toggle('ad-gizli', !secim);
-    if (secim) dolu.push(yer[secim]);
-  }
+/** Zemin: "arazi" (3B) · "uydu" (düz, doğal tonlu) · "sade" (koyu OSM). ucBoyut: yükseklik verisi kullanılsın mı */
+export function zeminiUygula(map, zemin, ucBoyut) {
+  const uydu = zemin !== 'sade';
+  map.setLayoutProperty('uydu', 'visibility', uydu ? 'visible' : 'none');
+  map.setLayoutProperty('sade', 'visibility', uydu ? 'none' : 'visible');
+  map.setLayoutProperty('golge', 'visibility', ucBoyut ? 'visible' : 'none');
+  for (const [k, v] of Object.entries(UYDU_BOYA[zemin === 'uydu' ? 'uydu' : 'arazi'])) map.setPaintProperty('uydu', k, v);
+  map.setTerrain(ucBoyut ? { source: 'dem', exaggeration: ABARTI } : null);
 }

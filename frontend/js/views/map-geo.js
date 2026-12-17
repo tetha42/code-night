@@ -381,6 +381,9 @@ export function geometriYukle() {
   return geometri;
 }
 
+/** Gerçek güzergâhı bulunamayıp şematik yay olarak çizilen yol mu? (dosyadaki "_sematik") */
+export const sematikMi = (id) => (geoVeri._sematik || []).includes(id);
+
 /** Yolun çizgisi: dosyada varsa gerçek güzergâh, yoksa iki yerleşim arası düz çizgi */
 export function yolCizgisi(e, a, b) {
   const g = geoVeri[e.id];

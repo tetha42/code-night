@@ -149,6 +149,7 @@
 .map-view .gl-rozet.r-kapali { background: var(--c-kapali, #ff4d4f); }
 .map-view .gl-rozet.r-riskli { background: var(--c-riskli, #ffb020); color: #1a1000; }
 .map-view .gl-rozet[hidden] { display: none; }
+.map-view .gl-rozet.is-sikisik { visibility: hidden; } /* uzak bakışta yığılan rozet (map-gl-duzen.js) */
 .map-view .gl-rozet:focus { outline: none; }
 .map-view .gl-rozet:focus-visible { box-shadow: 0 0 0 2px var(--bg, #05070a), 0 0 0 4px var(--hud-accent, #6fe3ff); }
 

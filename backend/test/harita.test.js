@@ -1,6 +1,6 @@
 // =====================================================================
 // Kış Kalkanı — harita tarafının saf mantığı için testler
-//   1) map-gl-stil.js : kaymaHesapla (çakışan yolların yana kayması), rozetYeri
+//   1) map-gl-duzen.js : kaymaHesapla (çakışan yolların yana kayması), rozetYeri
 //   2) frontend/geo/yol-geometri.json sağlığı
 //   3) tarayıcı kopyası (frontend/js/risk-kurallari.js) ↔ sunucu (risk.js + graf.js) eşliği
 // DOM, ağ, harita YOK: yalnız saf fonksiyonlar ve repodaki gerçek veri.
@@ -14,8 +14,8 @@ import { yolRiski, ilceAnahtari, saatCoz } from "../risk.js";
 import { enYakinHastane as sunucuRota } from '../graf.js';
 import * as tarayici from '../../frontend/js/risk-kurallari.js';
 
-globalThis.document ??= {}; // map-gl-stil.js DOM'a dokunmaz; yine de güvenli olsun
-const { kaymaHesapla, rozetYeri } = await import('../../frontend/js/views/map-gl-stil.js');
+globalThis.document ??= {}; // map-gl-duzen.js DOM'a dokunmaz; yine de güvenli olsun
+const { kaymaHesapla, rozetYeri } = await import('../../frontend/js/views/map-gl-duzen.js');
 
 const KOK = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const oku = (yol) => JSON.parse(readFileSync(join(KOK, yol), 'utf8'));
@@ -248,8 +248,9 @@ describe('yol-geometri.json sağlığı', () => {
     }
   });
 
-  test('hatalı güzergâhlı Y08 ve Y14 dosyada bilerek yok', () => {
-    assert.ok(!('Y08' in GEO) && !('Y14' in GEO));
+  test('gerçek güzergâhı olmayan Y08 ve Y14 şematik yay olarak işaretli', () => {
+    assert.deepEqual(GEO._sematik, ['Y08', 'Y14']);
+    for (const id of GEO._sematik) assert.ok(GEO._yaklasik.includes(id) && GEO[id].length >= 3, `${id} yaklaşık ve yay olmalı`);
   });
 
   test('_yaklasik ve _bosluk_m içindeki her id dosyada geometrisi olan bir yol', () => {

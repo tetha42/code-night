@@ -4,7 +4,7 @@
 // Hepsi grafın gerçek verisinden üretilir; uydurma sayı yok. Yalnız HTML metni döner.
 
 import {
-  DURUMLAR, DURUM_ETIKET, TIP_ETIKET, kacis, sayi, hastaneErisimi, yolCizgisi,
+  DURUMLAR, DURUM_ETIKET, TIP_ETIKET, kacis, sayi, hastaneErisimi, yolCizgisi, sematikMi,
 } from './map-geo.js';
 import { riskDokumHtml } from './map-saat-html.js'; // saatlik modda seçili yolun skor dökümü
 
@@ -198,6 +198,7 @@ export function roadInfoHtml(e, dialogVar, graph) {
       ${olcu('Uzunluk', `${sayi(e.uzunluk_km)} km`)}${olcu('Tip', kacis(TIP_ETIKET[e.tip] || e.tip))}
       ${olcu('En yüksek', `${sayi(e.en_yuksek_rakim_m)} m`)}${olcu('Hava bölgesi', kacis(e.hava_bolgesi))}
     </dl>
+    ${sematikMi(e.id) ? '<p class="map-hint">Güzergâh şematik: haritadaki yay gerçek yolu göstermez, yalnız iki ucu bağlar.</p>' : ''}
     ${riskDokumHtml(e)}
     ${etkiHtml(graph, e)}
     <div class="map-actions">

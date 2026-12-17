@@ -3,13 +3,10 @@
 // Varsayılan: "Arazi 3B" — koyu tonlu uydu görüntüsü yükseklik verisiyle 3B arazi olarak,
 // eğik kamera, ufukta sis. Yollar arazinin üstüne serilir; işaretler HTML'dir.
 // WebGL yoksa / CDN engelliyse / karolar gelmezse map.js otomatik olarak SVG şemaya döner.
-// Stil ve veri tanımları → map-gl-stil.js. Ekran iskeleti ve paneller → map.js
+// Stil ve veri tanımları → map-gl-stil.js. Ekrandaki yerleşim düzeni → map-gl-duzen.js. Paneller → map.js
 
-import { DURUM_ETIKET, kacis } from './map-geo.js';
-import {
-  geometriHazir, rozetYeri, renkler, stilKur, yolGeoJson, opaklik, kadrajHesapla,
-  YOL_KATMAN, AKIS_ADIM, UYDU_BOYA, ABARTI, etiketleriYerlestir,
-} from './map-gl-stil.js';
+import { geometriHazir, renkler, stilKur, yolGeoJson, katmanlariUygula, zeminiUygula, AKIS_ADIM, UYDU_BOYA } from './map-gl-stil.js';
+import { yerlesimIsareti, rozetKur, rozetleriAyir, enYakinYol, kadrajHesapla, etiketleriYerlestir } from './map-gl-duzen.js';
 
 
 // ---------------------------------------------------------------------------
@@ -143,15 +140,15 @@ export function haritaKur(ml, kap, olaylar) {
   }
   const bakis = () => (d.zemin === 'arazi' ? { pitch: EGIM, bearing: YON } : { pitch: 0, bearing: 0 }); // yükseklik yoksa da eğik
 
-  // Kadraj hesabı (eğik bakışta panellerin arasına sığdırma) → map-gl-stil.js
+  // Kadraj hesabı (eğik bakışta panellerin arasına sığdırma) → map-gl-duzen.js
   const kadraj = (noktalar, bak, enFazla, yazi) => kadrajHesapla(map, noktalar, kenar(), bak, enFazla, yazi);
 
   /** Tüm yerleşimleri panellerin arasındaki boş alana sığdır */
-  function sigdir(sure = 0) {
+  function sigdir(sure = 0, yonKoru = false) {
     if (!sinir || yokEdildi) return;
+    const bak = yonKoru ? { ...bakis(), bearing: map.getBearing() } : bakis(); // yörünge dönüşü bozulmasın
     // Adlar işaretin sağına yazılır: her yerleşimin ad genişliği de kadraja katılır
-    const k = kadraj(sinir, bakis(), 15, isaretler.map((i) => i.ad.offsetWidth + 20));
-    k.zoom += 0.25; // ağ ekranı biraz daha doldursun (kenardaki köy adları taşabilir)
+    const k = kadraj(sinir, bak, 15, isaretler.map((i) => i.ad.offsetWidth + 20));
     (az || !sure) ? map.jumpTo(k) : map.easeTo({ ...k, duration: sure, essential: true });
   }
 
@@ -166,10 +163,17 @@ export function haritaKur(ml, kap, olaylar) {
   }
 
   // Kullanıcı elle oynatana kadar pencere boyutu değişince yeniden sığdır
-  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) map.on(ad, (e) => { if (e.originalEvent) elle = true; });
+  for (const ad of ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart']) map.on(ad, (e) => { if (e.originalEvent) { elle = true; gitNo++; } });
   // Rozet, yana kaymış çizgisinin üstünde kalsın: kayma piksel olduğundan yeri yakınlıkla değişir
   map.on('zoom', () => { for (const z of rozetler) z.m.setLngLat(z.yer(map.getZoom())); });
-  map.on('resize', () => { if (!elle && !ilkUcus) sigdir(0); });
+  // Yalnız kutunun boyutu GERÇEKTEN değişince: saat her değiştiğinde boyutla() çağrılır, boyut aynıysa
+  // kamera yerinde kalmalı (yoksa yörüngede dönen kamera her saatte başlangıç yönüne sıçrar)
+  let sonBoyut = '';
+  map.on('resize', () => {
+    const boyut = `${kap.clientWidth}x${kap.clientHeight}`, degisti = boyut !== sonBoyut;
+    sonBoyut = boyut;
+    if (degisti && !elle && !ilkUcus) sigdir(0, true);
+  });
   /** Kamera merkezi ve yakınlık (HUD'daki küçük koordinat göstergesi için) */
   const konum = () => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng, zoom: map.getZoom() }; };
   map.on('moveend', () => {
@@ -177,53 +181,24 @@ export function haritaKur(ml, kap, olaylar) {
     sonEtiket = performance.now(); etiketYerlestir(); if (!yorungede) olaylar.hareket?.(konum());
   });
 
-  // ---- dokunma / tıklama: yol seç (geniş görünmez çizgi + kutu sorgusu) ----
+  // ---- dokunma / tıklama: yol seç ----
   map.on('click', (ev) => {
     if (ev.originalEvent?.target?.closest?.('.gl-yer, .gl-rozet')) return; // işaretin kendi tıklaması var
-    const { x, y } = ev.point;
-    // Önce tam nokta (en üstteki yol), yoksa çevresindeki 16 px'lik kutu
-    const f = map.queryRenderedFeatures([x, y], { layers: ['yol-hit'] }).concat(
-      map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ['yol-hit'] }));
-    if (f.length) olaylar.yolSec(f[0].properties.id);
+    // Yan yana çizgilerde tıklanan noktaya en yakın (görünür) yol → map-gl-duzen.js
+    const id = enYakinYol(map, veri.features.filter((f) => gorunurMu(kenarlar[f.properties.id])), ev.point);
+    if (id) olaylar.yolSec(id);
   });
   map.on('mouseenter', 'yol-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'yol-hit', () => { map.getCanvas().style.cursor = ''; });
 
-  // ---- yerleşim işaretleri: hastane = halka içinde "H", köy = küçük nokta; ad her zaman görünür ----
-  function yerlesimIsaret(n, baglanti) {
-    const merkez = n.tur === 'merkez';
-    const el = document.createElement('div');
-    el.className = `gl-yer ${merkez ? 'gl-merkez' : 'gl-koy'}`;
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `${n.ad} (${merkez ? 'ilçe merkezi, hastane' : 'köy'}), ${baglanti} yol`);
-    el.innerHTML = `<span class="gl-im">${merkez ? '<b>H</b>' : ''}</span><span class="gl-ad">${kacis(n.ad)}</span>`;
-    const ac = (ev) => { ev.stopPropagation(); olaylar.yerlesimAc(n.id); };
-    el.addEventListener('click', ac);
-    el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ac(ev); } });
-    const m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: '0.3' })
-      .setLngLat([Number(n.lon), Number(n.lat)]).addTo(map);
-    return { id: n.id, el, ad: el.querySelector('.gl-ad'), merkez, m };
-  }
+  // ---- işaretler (HTML): yerleşim ve durum rozeti → map-gl-duzen.js ----
+  const yerlesimIsaret = (n, baglanti) => yerlesimIsareti(ml, map, n, baglanti, () => olaylar.yerlesimAc(n.id));
+  const yolRozeti = (f) => rozetKur(ml, map, f, kenarlar[f.properties.id], () => olaylar.yolSec(f.properties.id));
 
-  // Riskli / kapalı yolun ortasında işaret (renk körleri için: kapalı = ✕, riskli = !)
-  function yolRozeti(f) {
-    const { id, durum } = f.properties;
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = `gl-rozet r-${durum}`;
-    el.textContent = durum === 'kapali' ? '✕' : '!';
-    const e = kenarlar[id] || {};
-    el.setAttribute('aria-label', `${id}: ${e.baslangic_ad || ''} – ${e.bitis_ad || ''}, ${DURUM_ETIKET[durum]}`);
-    el.addEventListener('click', (ev) => { ev.stopPropagation(); olaylar.yolSec(id); });
-    const yer = rozetYeri(f);
-    const m = new ml.Marker({ element: el, anchor: 'center', opacityWhenCovered: '0.3' }).setLngLat(yer(map.getZoom())).addTo(map);
-    return { id, el, m, yer };
-  }
-
-  // Ad yerleşimi (çakışma önleme) → map-gl-stil.js
+  // Rozetlerin ayrılması ve ad yerleşimi (çakışma önleme) → map-gl-duzen.js
   function etiketYerlestir() {
     if (yokEdildi || kap.hidden) return;
+    rozetleriAyir(map, rozetler, isaretler.filter((i) => i.merkez).map((i) => i.m.getLngLat().toArray()));
     const p = kenar(), k = kap.getBoundingClientRect(); // panellerin kapatmadığı bölge (ekran px)
     const alan = { x1: k.left + p.left, x2: k.right - p.right, y1: k.top + p.top, y2: k.bottom - p.bottom };
     etiketleriYerlestir(isaretler, alan, rozetler.map((z) => z.el));
@@ -252,17 +227,7 @@ export function haritaKur(ml, kap, olaylar) {
 
   function hepsiniUygula() {
     if (!yuklendi || yokEdildi) return;
-    const durumlar = ['acik', 'riskli', 'kapali'].filter((x) => d.filtre[x] !== false);
-    const gorunur = ['all', ['in', ['get', 'durum'], ['literal', durumlar]]];
-    if (d.filtre.tip) gorunur.push(['==', ['get', 'tip'], d.filtre.tip]);
-    const sec = ['==', ['get', 'id'], d.secili || ''];
-    const tut = d.vurgu.length ? [...d.vurgu, ...(d.secili ? [d.secili] : [])] : null; // soluklaşmayanlar
-    for (const k of YOL_KATMAN) {
-      const taban = k.id === 'yol-rota' ? ['in', ['get', 'id'], ['literal', d.vurgu]]
-        : k.taban === false ? sec : k.taban;
-      map.setFilter(k.id, ['all', taban, gorunur]);
-      if (k.opak) map.setPaintProperty(k.id, 'line-opacity', opaklik(k.opak, tut));
-    }
+    const tut = katmanlariUygula(map, d); // süzgeç + seçim + rota vurgusu → map-gl-stil.js
     // İşaretler: gizli yolun rozeti gizlenir; rota varken rotaya değmeyen yerleşimler soluk
     const dugum = new Set(tut ? tut.flatMap((id) => [kenarlar[id]?.baslangic, kenarlar[id]?.bitis]) : []);
     for (const z of rozetler) {
@@ -315,9 +280,13 @@ export function haritaKur(ml, kap, olaylar) {
   function setIzole(ids = []) { d.izole = new Set((ids || []).map(String)); hepsiniUygula(); }
 
   /** Yola uç: yolu panellerin arasındaki alana getirir (eğim ve yön korunur) */
+  let gitNo = 0; // son "yola uç" isteği; kullanıcı kamerayı oynatınca da artar (yeniden konumlama iptal)
   function git(id) {
     const f = veri.features.find((x) => x.properties.id === id);
     if (!f || yokEdildi) return;
+    // Bilgi kartı sonradan uzarsa (saatlik risk dökümü gelince) yol altında kalmasın: boşluk değiştiyse yeniden konumla
+    const no = ++gitNo, bosluk = JSON.stringify(kenar());
+    setTimeout(() => { if (no === gitNo && !yokEdildi && JSON.stringify(kenar()) !== bosluk) git(id); }, 900);
     ilkUcus = false; // ?yol= ile açıldıysa açılış süzülmesi yerine doğrudan yola gidilir
     elle = true;
     const k = kadraj(f.geometry.coordinates, { pitch: map.getPitch(), bearing: map.getBearing() }, 12.5);
@@ -348,12 +317,7 @@ export function haritaKur(ml, kap, olaylar) {
     if (yuklendi) zeminUygula(true);
   }
   function zeminUygula(kamera) {
-    const uydu = d.zemin !== 'sade', ucBoyut = d.zemin === 'arazi' && !demYok;
-    map.setLayoutProperty('uydu', 'visibility', uydu ? 'visible' : 'none');
-    map.setLayoutProperty('sade', 'visibility', uydu ? 'none' : 'visible');
-    map.setLayoutProperty('golge', 'visibility', ucBoyut ? 'visible' : 'none');
-    for (const [k, v] of Object.entries(UYDU_BOYA[d.zemin === 'uydu' ? 'uydu' : 'arazi'])) map.setPaintProperty('uydu', k, v);
-    map.setTerrain(ucBoyut ? { source: 'dem', exaggeration: ABARTI } : null);
+    zeminiUygula(map, d.zemin, d.zemin === 'arazi' && !demYok);
     if (kamera) map.easeTo({ ...bakis(), duration: az ? 0 : 1100, essential: true });
   }
 
