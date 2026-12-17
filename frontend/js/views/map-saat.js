@@ -252,7 +252,8 @@ export function saatKur(kok, k) {
     const saat = saatEtiketi(s.saat);
     if (s.rota.d.durum !== 'tamam') { s.rota.d = { durum: 'yukleniyor' }; rotaCiz(); }
     try {
-      const sonuc = rotaCevabi(await api.getRoute({ kaynak, arac, saat: iki(s.saat) }));
+      // Rota ile birlikte o saatin riski de beklenir: adım satırları kayıtlı değil, saatlik durumu göstersin
+      const sonuc = rotaCevabi((await Promise.all([api.getRoute({ kaynak, arac, saat: iki(s.saat) }), saatYukle(s.saat).catch(() => null)]))[0]);
       if (no !== s.rota.no) return; // daha yeni bir istek var
       const ad = adlar();
       // Adım satırları: o saatin etkin durumları (elle durum kuralı dahil) ve uç adlarıyla
