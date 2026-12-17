@@ -32,13 +32,13 @@ export const r1 = (v) => Math.round(v * 10) / 10;
  * lat/lon → SVG koordinatı. Eşdikdörtgen projeksiyon:
  * boylam farkı cos(ortalama enlem) ile çarpılır ki harita yatayda geniş görünmesin.
  * Genişlik sabit, yükseklik verinin en/boy oranından hesaplanır.
- * Dönen: { points: {id: {x, y}}, width, height }
+ * Dönen: { points: {id: {x, y}}, width, height, geri(x, y) → [lat, lon] }
  */
 export function project(nodes, { width = 1000, pad = 70 } = {}) {
   const gecerli = (nodes || []).filter(
     (n) => n && Number.isFinite(Number(n.lat)) && Number.isFinite(Number(n.lon))
   );
-  if (gecerli.length === 0) return { points: {}, width, height: Math.round(width * 0.75) };
+  if (gecerli.length === 0) return { points: {}, width, height: Math.round(width * 0.75), geri: () => [0, 0] };
 
   const lats = gecerli.map((n) => Number(n.lat));
   const lons = gecerli.map((n) => Number(n.lon));
@@ -62,7 +62,9 @@ export function project(nodes, { width = 1000, pad = 70 } = {}) {
       y: pad + (maxLat - Number(n.lat)) * olcek, // kuzey yukarıda
     };
   }
-  return { points, width, height };
+  // Ters dönüşüm: SVG noktası → [enlem, boylam] (gerçek haritada çizmek için)
+  const geri = (x, y) => [maxLat - (y - pad) / olcek, minLon + (x - pad - ofsX) / (k * olcek)];
+  return { points, width, height, geri };
 }
 
 /**
@@ -285,8 +287,7 @@ function lejantCizgi(durum, tip = 'stabilize') {
 
 /** Lejant: durum renkleri + sayılar, yol tipleri, merkez/köy işaretleri */
 export function legendHtml() {
-  return `<h3>Lejant</h3>
-    <ul>${DURUMLAR.map((d) => `<li>${lejantCizgi(d)} ${DURUM_ETIKET[d]} <span class="map-muted">(<span data-sayac="${d}">0</span> yol)</span></li>`).join('')}</ul>
+  return `<ul>${DURUMLAR.map((d) => `<li>${lejantCizgi(d)} ${DURUM_ETIKET[d]} <span class="map-muted">(<span data-sayac="${d}">0</span> yol)</span></li>`).join('')}</ul>
     <ul>${Object.keys(TIP_KALINLIK).map((t) => `<li>${lejantCizgi('', t)} ${TIP_ETIKET[t]}</li>`).join('')}</ul>
     <ul>
       <li><svg width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="11" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="14" y="19" text-anchor="middle" class="node-h" fill="#fff">H</text></svg> İlçe merkezi (hastane)</li>
@@ -334,4 +335,40 @@ export function roadInfoHtml(e, dialogVar) {
       <button type="button" data-eylem="detay">Detay</button>
       <button type="button" data-eylem="kapat" class="map-link">Kapat</button>
     </div>`;
+}
+
+/**
+ * Harita ekranının iskeleti. Harita kartı ekranı kaplar; denetimler üstünde
+ * yüzen "cam" paneller: sol üst araç çubuğu (Harita/Şema, süzgeçler), sağ üst
+ * yakınlaştırma, sol alt açılır lejant, sağda yol bilgi paneli (telefonda alttan).
+ */
+export function iskeletHtml(mod = 'harita') {
+  const filtreler = DURUMLAR.map((d) => `<label class="map-chip chip-${d}">
+      <input type="checkbox" data-filtre="${d}" checked>
+      <span class="map-swatch sw-${d}"></span>${DURUM_ETIKET[d]} <b data-sayac="${d}">0</b></label>`).join('');
+  const modBtn = (m, yazi) => `<button type="button" data-mod="${m}" aria-pressed="${mod === m}">${yazi}</button>`;
+  return `<section class="map-view">
+    <div class="map-body">
+      <div class="map-canvas">
+        <div class="map-status">Harita yükleniyor…</div>
+        <div class="map-lf" hidden></div>
+        <div class="map-tooltip" role="tooltip" hidden></div>
+      </div>
+      <div class="map-toolbar">
+        <h2 class="map-title">Harita</h2>
+        <div class="map-mode" role="group" aria-label="Görünüm">${modBtn('harita', 'Harita')}${modBtn('sema', 'Şema')}</div>
+        <div class="map-filters" role="group" aria-label="Yolları duruma göre göster/gizle">${filtreler}</div>
+      </div>
+      <div class="map-zoom" role="group" aria-label="Yakınlaştırma">
+        <button type="button" data-zoom="in" title="Yakınlaştır" aria-label="Yakınlaştır">+</button>
+        <button type="button" data-zoom="out" title="Uzaklaştır" aria-label="Uzaklaştır">−</button>
+        <button type="button" data-zoom="reset" title="Tüm haritayı göster" aria-label="Tüm haritayı göster">⤢</button>
+      </div>
+      <p class="map-notice" role="status" hidden></p>
+      <details class="map-legend" open><summary>Lejant</summary>${legendHtml()}</details>
+      <aside class="map-side" aria-label="Yol bilgisi">
+        <div class="map-info" aria-live="polite"></div>
+      </aside>
+    </div>
+  </section>`;
 }

@@ -1,0 +1,200 @@
+/* tokens.css — Tasarım değişkenleri + temel sayfa. İlk yüklenen CSS budur;
+   diğer dosyalar (harita dahil) buradaki adları kullanır.
+   İki katman: içerik (tablo, kart, metin) düz yüzeyde; cam/bulanıklık yalnız
+   üstte yüzen işlev katmanında (üst bar, araç çubuğu, pencere, bildirim, şerit).
+   Durum renkleri: --c-acik yeşil, --c-riskli turuncu, --c-kapali kırmızı.
+   -fg: rozet yazısı (kontrast ≥ 4.5), -bg: rozet zemini. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Yazı: sistem yazı tipi (dışarıdan font yüklenmez) */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Zemin ve yüzeyler (gruplu zemin + hücre) */
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-2: #f7f7fa;
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-hover: rgba(118, 118, 128, 0.2);
+  --text: #1d1d1f;
+  --muted: #66666b;
+  --border: #e3e3e8;
+  --border-strong: #d1d1d6;
+  --primary: #0066cc;        /* bağlantı ve vurgu yazısı */
+  --primary-fill: #0071e3;   /* belirgin buton zemini (beyaz yazı 4.7:1) */
+  --primary-text: #ffffff;
+  --primary-soft: #e8f0fc;
+  --focus: #0071e3;
+  --ring: 0 0 0 3px rgba(0, 113, 227, 0.3);
+  --segment-track: rgba(118, 118, 128, 0.12);
+  --segment-selected: #ffffff;
+
+  /* Durum renkleri */
+  --c-acik: #34c759;
+  --c-riskli: #ff9500;
+  --c-kapali: #ff3b30;
+  --c-acik-fg: #1b7a34;
+  --c-riskli-fg: #a14b00;
+  --c-kapali-fg: #b42318;
+  --c-acik-bg: #e8f7ec;
+  --c-riskli-bg: #fff1e0;
+  --c-kapali-bg: #fdeceb;
+
+  /* Köşe, boşluk, gölge */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px -6px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.18);
+
+  /* Cam (yalnız işlev katmanı) */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(250, 250, 252, 0.8);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-shadow: inset 0 1px 0 var(--glass-highlight), 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.12);
+
+  /* Çok hafif soğuk ışıma (üst kenar) */
+  --glow: rgba(0, 113, 227, 0.06);
+
+  --topbar-h: 60px;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur: 0.3s;
+  --dur-fast: 0.15s;
+
+  /* Eski adlar (mevcut kod ve harita için) */
+  --font: var(--font-sans);
+  --radius: var(--radius-sm);
+  --shadow: var(--shadow-sm);
+  --fg: var(--text);
+  --panel: var(--surface);
+}
+
+/* Koyu tema: sistem ayarını izler (uygulama içi düğme yok) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #242426;
+    --fill: rgba(118, 118, 128, 0.24);
+    --fill-hover: rgba(118, 118, 128, 0.34);
+    --text: #f5f5f7;
+    --muted: #98989d;
+    --border: #2c2c2e;
+    --border-strong: #3a3a3c;
+    --primary: #3f9eff;
+    --primary-fill: #0974df;
+    --primary-text: #ffffff;
+    --primary-soft: #132338;
+    --focus: #3f9eff;
+    --ring: 0 0 0 3px rgba(63, 158, 255, 0.35);
+    --segment-track: rgba(118, 118, 128, 0.24);
+    --segment-selected: #636366;
+
+    --c-acik: #30d158;
+    --c-riskli: #ff9f0a;
+    --c-kapali: #ff453a;
+    --c-acik-fg: #5fe08a;
+    --c-riskli-fg: #ffb35c;
+    --c-kapali-fg: #ff8a80;
+    --c-acik-bg: #14291b;
+    --c-riskli-bg: #2f2210;
+    --c-kapali-bg: #331a19;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 4px 16px -6px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 24px 56px -12px rgba(0, 0, 0, 0.75);
+
+    --glass-bg: rgba(30, 30, 32, 0.66);
+    --glass-strong: rgba(22, 22, 24, 0.74);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --glass-highlight: rgba(255, 255, 255, 0.08);
+    --glass-shadow: inset 0 1px 0 var(--glass-highlight), 0 12px 32px -14px rgba(0, 0, 0, 0.8);
+
+    --glow: rgba(10, 132, 255, 0.08);
+  }
+}
+
+/* Bulanıklık yoksa ya da kullanıcı saydamlığı azaltmak istiyorsa: düz yüzey */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-bg: var(--surface); --glass-strong: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-bg: var(--surface); --glass-strong: var(--surface); --glass-blur: none; }
+}
+
+/* ---------- Temel ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.47;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
+  color: var(--text);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Kış atmosferi: üst kenarda çok hafif soğuk ışıma (gürültü yok) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1100px 420px at 15% -120px, var(--glow), transparent 70%),
+    radial-gradient(900px 380px at 90% -140px, var(--glow), transparent 70%);
+}
+
+a { color: var(--primary); text-decoration: none; text-underline-offset: 3px; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+::selection { background: color-mix(in srgb, var(--primary) 24%, transparent); }
+
+/* Başlıklar: Title 1 / Headline ölçüsü */
+h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.022em; margin: 0 0 var(--space-1); }
+h2 { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.012em; margin: 0 0 var(--space-1); }
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--fill);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.muted { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Cam yüzey ortak sınıfı (yalnız yüzen kontroller için) */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* İçerik yüzeyi: düz hücre zemini, ince kenar */
+.surface {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}

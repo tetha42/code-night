@@ -4,16 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kış Kalkanı — Bitlis yol karar destek</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <!-- Önce değişkenler (tokens), sonra kabuk, içerik, bileşenler, en son harita -->
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/content.css">
+  <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/map-leaflet.css">
 </head>
 <body>
   <!-- Üst bar: başlık + sekme menüsü -->
   <header class="topbar">
     <a class="brand" href="#/harita">
-      <span class="brand-icon" aria-hidden="true">❄</span>
-      <span>Kış Kalkanı</span>
-      <small>Bitlis yol durumu</small>
+      <!-- Kalkan içinde kar tanesi -->
+      <span class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.8 4.8 5.6v5.6c0 4.6 3 8.4 7.2 9.9 4.2-1.5 7.2-5.3 7.2-9.9V5.6Z" opacity=".55"/>
+          <path d="M12 7.5v8M8.5 9.5l7 4M15.5 9.5l-7 4M10.6 7.9 12 9.1l1.4-1.2M10.6 15.1 12 13.9l1.4 1.2"/>
+        </svg>
+      </span>
+      <span class="brand-name">Kış Kalkanı <small>Bitlis yol durumu</small></span>
     </a>
     <nav class="tabs" aria-label="Ana menü">
       <a href="#/harita" data-tab="harita">Harita</a>

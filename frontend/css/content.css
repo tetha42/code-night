@@ -1,0 +1,235 @@
+/* content.css — İçerik katmanı (düz yüzey, cam yok): durum rozeti, etiketler,
+   tablolar (dar ekranda kartlara dönüşür), detay başlığı, istatistik ve komşu kartları. */
+
+/* ---------- Durum rozeti: renk + nokta + yazı ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.badge .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.badge-acik { color: var(--c-acik-fg); background: var(--c-acik-bg); }
+.badge-riskli { color: var(--c-riskli-fg); background: var(--c-riskli-bg); }
+.badge-kapali { color: var(--c-kapali-fg); background: var(--c-kapali-bg); }
+.badge-acik .dot { background: var(--c-acik); }
+.badge-riskli .dot { background: var(--c-riskli); }
+.badge-kapali .dot { background: var(--c-kapali); }
+h1 .badge { font-size: 0.875rem; letter-spacing: 0; }
+.arrow { color: var(--muted); margin: 0 4px; }
+
+/* Tür etiketi, kimlik etiketi, hastane işareti */
+.tag, .id-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--fill);
+  color: var(--text);
+  white-space: nowrap;
+}
+.tag-merkez { background: var(--primary-soft); color: var(--primary); }
+.id-chip { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0; }
+.hospital {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--c-kapali-fg);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* ---------- Tablolar ---------- */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+/* Geniş ekranda kaydırma kutusu yok: başlık satırı sayfayla birlikte yapışır */
+@media (min-width: 1100px) {
+  .table-wrap { overflow: clip; }
+  .table th { position: sticky; top: var(--topbar-h); z-index: 2; }
+}
+.card .table-wrap { border: none; box-shadow: none; border-radius: 0; margin: 0 calc(-1 * var(--space-5)); }
+.table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.table th, .table td { padding: 11px 16px; text-align: left; vertical-align: middle; }
+.table td { border-top: 1px solid var(--border); }
+.table th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.table thead tr th:first-child { padding-left: 20px; }
+.table td:first-child { padding-left: 20px; }
+.table tbody tr:first-child td { border-top: none; }
+.table tbody tr { transition: background-color var(--dur-fast) var(--ease); }
+.table tbody tr:hover { background: var(--surface-2); }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.table td small { display: block; font-size: 0.75rem; }
+.table .reason { min-width: 220px; color: var(--text); }
+.table .cell-title a { font-weight: 600; }
+.table td:not(.cell-title) a { color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); }
+.table td:not(.cell-title) a:hover { text-decoration-color: currentColor; }
+.table .unit { color: var(--muted); }
+.table td:last-child:has(.btn) { text-align: right; }
+.row-link { cursor: pointer; }
+.row-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* Sıralanabilir sütun başlığı */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  font: inherit;
+  color: var(--primary);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* ---------- Detay sayfası ---------- */
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-6);
+}
+.detail-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--radius-md);
+  color: var(--primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.detail-icon svg { width: 28px; height: 28px; }
+.detail-title { flex: 1 1 260px; min-width: 0; }
+.detail-title h1 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
+.detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--muted); }
+.detail-meta a { font-weight: 600; }
+
+/* İstatistik kartları */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.facts > div {
+  padding: 14px var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.facts dt { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.facts dd {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.facts .unit { color: var(--muted); font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; margin-left: 2px; }
+
+/* Komşu kartları */
+.neighbor-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3);
+}
+.neighbor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 14px var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.neighbor:hover { border-color: var(--border-strong); }
+.neighbor-name { font-weight: 600; font-size: 0.9375rem; }
+.neighbor-meta { width: 100%; color: var(--muted); font-size: 0.8125rem; }
+.neighbor-road {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.neighbor-road .badge { margin-left: auto; }
+
+/* ---------- Dar ekran: tablolar yığılmış kartlara dönüşür ---------- */
+@media (max-width: 720px) {
+  .table-wrap { overflow: visible; background: none; border: none; box-shadow: none; border-radius: 0; }
+  .card .table-wrap { margin: 0; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table tbody { display: grid; gap: 10px; }
+  .table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    padding: 14px var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+  .card .table tr { background: var(--surface-2); box-shadow: none; }
+  .table tbody tr:hover { background: var(--surface); }
+  .table td, .table td:first-child { padding: 0; border: none; text-align: left; min-width: 0; }
+  .table .num { text-align: left; }
+  .table .reason { min-width: 0; }
+  .table td[data-th]::before {
+    content: attr(data-th);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .table .cell-title { order: -2; font-size: 1rem; align-self: center; }
+  .table .cell-title::before { display: none !important; }
+  .table .cell-aside { order: -1; justify-self: end; align-self: center; text-align: right; }
+  .table .cell-aside::before { display: none !important; }
+  .table .cell-wide { grid-column: 1 / -1; }
+  .table td:has(> .btn) { grid-column: 1 / -1; text-align: left; }
+  .table td > .btn { width: 100%; min-height: 44px; border-radius: var(--radius-sm); font-size: 0.9375rem; }
+  .table td:empty { display: none; }
+  .detail-icon { width: 48px; height: 48px; }
+  .facts { grid-template-columns: 1fr 1fr; }
+  .facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .detail-head > .btn { width: 100%; }
+}

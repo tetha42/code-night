@@ -1,0 +1,254 @@
+/* components.css — Durum kutuları (yükleniyor/boş/hata), durum değiştirme penceresi
+   (cam sayfa), bildirimler (cam), dar ekran kabuk ayarları ve hareket tercihleri. */
+
+/* ---------- Durum kutuları ---------- */
+.state {
+  margin: var(--space-3) 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.state-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  background: var(--c-kapali-bg);
+  border-color: color-mix(in srgb, var(--c-kapali) 30%, transparent);
+  color: var(--text);
+}
+.state-error::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-kapali-fg);
+  color: var(--c-kapali-bg);
+  font-weight: 800;
+  font-size: 0.8125rem;
+}
+.state-error strong { color: var(--c-kapali-fg); }
+.state-error small { color: var(--muted); }
+.state-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-5);
+  color: var(--muted);
+  text-align: center;
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+}
+.state-empty::before {
+  content: "";
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='m20 20-4.5-4.5'/%3E%3C/svg%3E") center / 20px no-repeat;
+}
+
+/* Yükleniyor: dönen işaret + iskelet satırlar (parıltı) */
+.state-loading { display: flex; flex-direction: column; gap: var(--space-4); color: var(--muted); }
+.state-loading-label { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; }
+.skeleton { display: grid; gap: 10px; }
+.skeleton i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--fill) 0%, var(--fill-hover) 50%, var(--fill) 100%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton i:nth-child(2) { width: 86%; }
+.skeleton i:nth-child(3) { width: 72%; }
+.skeleton i:nth-child(4) { width: 54%; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--fill-hover);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Durum değiştirme penceresi: ortada cam sayfa ---------- */
+.dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: 0;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), var(--shadow-lg);
+  color: var(--text);
+}
+.dialog[open] { animation: sheet-in var(--dur) var(--ease); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.32);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.dialog-form { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); }
+.dialog-form h2 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+.dialog-form p { margin: 0; }
+.dialog-form > p.muted { margin-top: -10px; font-size: 0.875rem; }
+.dialog-current { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--muted); }
+
+.status-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.status-choices legend { padding: 0; margin-bottom: var(--space-2); font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.choice:hover { border-color: var(--border-strong); }
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  transition: border-width var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.choice:has(input:checked) { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.choice:has(input:checked)::after { border: 5px solid var(--focus); }
+.choice:has(input:focus-visible) { box-shadow: var(--ring); border-color: var(--focus); }
+.choice:has(input:disabled) { background: var(--surface-2); cursor: not-allowed; }
+.choice:has(input:disabled)::after { display: none; }
+.choice small { font-size: 0.75rem; }
+
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.field input, .field textarea { width: 100%; font-weight: 400; }
+.form-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--c-kapali-bg);
+  color: var(--c-kapali-fg);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.form-error[hidden] { display: none; }
+.form-error::before { content: "!"; display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--c-kapali-fg); color: var(--c-kapali-bg); font-size: 0.75rem; font-weight: 800; }
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-1) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--glass-border);
+}
+
+/* ---------- Bildirimler (cam) ---------- */
+.toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: var(--space-2); z-index: 100; }
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+  max-width: 380px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--shadow-md);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  animation: toast-in var(--dur) var(--ease);
+}
+.toast::before {
+  content: "✓";
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c-acik-bg);
+  color: var(--c-acik-fg);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.toast-error::before { content: "!"; background: var(--c-kapali-bg); color: var(--c-kapali-fg); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- Dar ekran (telefon): dokunma hedefleri ≥ 44px ---------- */
+@media (max-width: 720px) {
+  body { font-size: 16px; }
+  .topbar { padding: 6px 12px 10px; gap: 6px 8px; }
+  .brand { gap: 8px; }
+  .brand small { display: none; }
+  .status-summary { margin-left: auto; gap: 4px; flex-wrap: nowrap; }
+  .summary-chip { min-height: 44px; padding: 0 8px 0 7px; gap: 4px; }
+  .tabs { order: 3; width: 100%; }
+  .demo-banner, .conn-banner { flex-wrap: nowrap; justify-content: space-between; padding: 6px 12px 6px 16px; text-align: left; }
+  .demo-banner > span { display: flex; align-items: center; }
+  .demo-banner > span::before { flex: none; }
+  .tabs a { flex: 1; min-height: 44px; padding: 0 6px; font-size: 0.875rem; }
+  .container { padding: var(--space-5) 16px 48px; }
+  h1 { font-size: 1.5rem; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; align-items: end; padding: var(--space-3); }
+  .filters label:only-of-type { grid-column: 1 / -1; }
+  .filters .btn { margin-left: 0; grid-column: 1 / -1; }
+  select, input:not([type=radio]):not([type=checkbox]) { min-width: 0; width: 100%; height: 44px; font-size: 1rem; }
+  textarea { font-size: 1rem; }
+  .btn { min-height: 44px; font-size: 0.9375rem; }
+  .back { min-height: 44px; margin-bottom: 0; }
+  .card { padding: var(--space-4); }
+  .dialog-form { padding: var(--space-5); }
+  .dialog-actions { margin: var(--space-1) calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding: var(--space-3) var(--space-5); }
+  .dialog-actions .btn { flex: 1; }
+  .choice { min-height: 72px; padding: 10px 10px 28px; }
+  .choice::after { top: auto; bottom: 8px; right: 8px; }
+  .toasts { left: 12px; right: 12px; bottom: 12px; }
+  .toast { min-width: 0; max-width: none; }
+}
+@media (max-width: 380px) {
+  .brand-name { font-size: 0.9375rem; }
+  .status-summary { flex-wrap: wrap; }
+}
+
+/* ---------- Hareket azaltma ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .spinner { animation: none; }
+}

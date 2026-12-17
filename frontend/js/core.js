@@ -204,15 +204,18 @@ function formatNumber(n) {
   return n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('tr-TR');
 }
 
-// Yükleniyor kutusu
+// Yükleniyor kutusu: dönen işaret + iskelet satırlar (parıltı efekti CSS'te)
 function loadingHtml(mesaj = 'Yükleniyor…') {
-  return `<div class="state state-loading"><span class="spinner" aria-hidden="true"></span>${escapeHtml(mesaj)}</div>`;
+  return `<div class="state state-loading" role="status">
+    <div class="state-loading-label"><span class="spinner" aria-hidden="true"></span>${escapeHtml(mesaj)}</div>
+    <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>`;
 }
 
 // Hata kutusu: sunucunun Türkçe mesajı + HTTP kodu
 function errorHtml(err) {
   const kod = err?.status ? ` <small>(HTTP ${err.status})</small>` : '';
-  return `<div class="state state-error" role="alert"><strong>Hata:</strong> ${escapeHtml(err?.message || String(err))}${kod}</div>`;
+  return `<div class="state state-error" role="alert"><div><strong>Hata:</strong> ${escapeHtml(err?.message || String(err))}${kod}</div></div>`;
 }
 
 // Boş sonuç kutusu
@@ -266,12 +269,12 @@ function openStatusDialog(road, onSaved) {
     <form class="dialog-form" novalidate>
       <h2>Yol durumunu değiştir</h2>
       <p class="muted">${escapeHtml(roadTitle(road))}</p>
-      <p>Mevcut durum: ${statusBadge(road.durum)}</p>
+      <p class="dialog-current">Mevcut durum: ${statusBadge(road.durum)}</p>
 
       <fieldset class="status-choices">
         <legend>Yeni durum</legend>
         ${DURUMLAR.map((d) => `
-          <label class="choice">
+          <label class="choice choice-${d}">
             <input type="radio" name="durum" value="${d}"
               ${d === varsayilan ? 'checked' : ''} ${d === road.durum ? 'disabled' : ''}>
             ${statusBadge(d)}${d === road.durum ? ' <small class="muted">(şu anki)</small>' : ''}

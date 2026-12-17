@@ -8,6 +8,10 @@
 const SIRALAMA = { ad: 'Ada göre', rakim: 'Rakıma göre', nufus: 'Nüfusa göre' };
 const YON = { asc: 'Artan', desc: 'Azalan' };
 
+// Detay başlığındaki simgeler: ilçe merkezi (bina + artı) ve köy (ev)
+const IKON_MERKEZ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V8l8-4 8 4v12"/><path d="M12 9v6M9 12h6M3 20h18"/></svg>';
+const IKON_KOY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v10h12V10M10 20v-5h4v5"/></svg>';
+
 // =====================================================================
 // YERLEŞİM LİSTESİ
 // =====================================================================
@@ -95,13 +99,13 @@ export async function mountList(el, ctx) {
           <tbody>
             ${liste.map((y) => `
               <tr class="row-link" data-id="${ui.escapeHtml(y.id)}" tabindex="0">
-                <td><a href="#/yerlesim/${encodeURIComponent(y.id)}">${ui.escapeHtml(y.ad)}</a>
+                <td class="cell-title"><a href="#/yerlesim/${encodeURIComponent(y.id)}">${ui.escapeHtml(y.ad)}</a>
                   <small class="muted">${ui.escapeHtml(y.id)}</small></td>
-                <td>${ui.typeLabel(y.tur)}</td>
-                <td>${ui.escapeHtml(y.ilce)}</td>
-                <td class="num">${ui.formatNumber(y.rakim_m)}</td>
-                <td class="num">${ui.formatNumber(y.nufus)}</td>
-                <td>${ui.hospitalMark(y.hastane) || '<span class="muted">—</span>'}</td>
+                <td class="cell-aside" data-th="Tür">${ui.typeLabel(y.tur)}</td>
+                <td data-th="İlçe">${ui.escapeHtml(y.ilce)}</td>
+                <td class="num" data-th="Rakım (m)">${ui.formatNumber(y.rakim_m)}</td>
+                <td class="num" data-th="Nüfus">${ui.formatNumber(y.nufus)}</td>
+                <td data-th="Hastane">${ui.hospitalMark(y.hastane) || '<span class="muted">Yok</span>'}</td>
               </tr>`).join('')}
           </tbody>
         </table>
@@ -186,17 +190,23 @@ export async function mountDetail(el, ctx) {
 
     return `
       ${geriLink()}
-      <div class="page-head">
-        <h1>${ui.escapeHtml(y.ad)} <small class="muted">${ui.escapeHtml(y.id)}</small></h1>
-        <p>${ui.typeLabel(y.tur)} ${ui.hospitalMark(y.hastane)}</p>
-      </div>
+      <header class="detail-head">
+        <span class="detail-icon" aria-hidden="true">${y.tur === 'merkez' ? IKON_MERKEZ : IKON_KOY}</span>
+        <div class="detail-title">
+          <h1>${ui.escapeHtml(y.ad)}</h1>
+          <p class="detail-meta">
+            <span class="id-chip">${ui.escapeHtml(y.id)}</span> ${ui.typeLabel(y.tur)}
+            <span>${ui.escapeHtml(y.ilce)}</span> ${ui.hospitalMark(y.hastane)}
+          </p>
+        </div>
+      </header>
 
       <dl class="facts">
         <div><dt>İlçe</dt><dd>${ui.escapeHtml(y.ilce)}</dd></div>
-        <div><dt>Rakım</dt><dd>${ui.formatNumber(y.rakim_m)} m</dd></div>
+        <div><dt>Rakım</dt><dd>${ui.formatNumber(y.rakim_m)}<span class="unit">m</span></dd></div>
         <div><dt>Nüfus</dt><dd>${ui.formatNumber(y.nufus)}</dd></div>
         <div><dt>Konum</dt><dd>${ui.escapeHtml(y.lat)}, ${ui.escapeHtml(y.lon)}</dd></div>
-        <div><dt>Bağlı yol</dt><dd>${yollar.length} (${acikSayisi} açık)</dd></div>
+        <div><dt>Bağlı yol</dt><dd>${yollar.length}<span class="unit">(${acikSayisi} açık)</span></dd></div>
       </dl>
 
       ${acikSayisi === 0 && yollar.length > 0
@@ -221,21 +231,21 @@ export async function mountDetail(el, ctx) {
         <table class="table">
           <thead><tr>
             <th>Yol</th><th>Gittiği yer</th><th class="num">Uzunluk</th><th>Tip</th>
-            <th class="num">En yüksek nokta</th><th>Hava bölgesi</th><th>Durum</th><th></th>
+            <th class="num">En yüksek nokta</th><th>Hava bölgesi</th><th>Durum</th><th><span class="sr-only">İşlem</span></th>
           </tr></thead>
           <tbody>
             ${yollar.map((r) => `
               <tr>
-                <td><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
-                <td>${r.komsu
+                <td class="cell-title"><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
+                <td class="cell-wide" data-th="Gittiği yer">${r.komsu
                   ? `<a href="#/yerlesim/${encodeURIComponent(r.komsu.id)}">${ui.escapeHtml(r.komsu.ad)}</a>
                      <small class="muted">${ui.escapeHtml(r.komsu.ilce)}</small>`
                   : '—'}</td>
-                <td class="num">${ui.formatNumber(r.uzunluk_km)} km</td>
-                <td>${ui.escapeHtml(ui.TIP_ETIKET[r.tip] || r.tip)}</td>
-                <td class="num">${ui.formatNumber(r.en_yuksek_rakim_m)} m</td>
-                <td>${ui.escapeHtml(r.hava_bolgesi)}</td>
-                <td>${ui.statusBadge(r.durum)}</td>
+                <td class="num" data-th="Uzunluk">${ui.formatNumber(r.uzunluk_km)} km</td>
+                <td data-th="Tip">${ui.escapeHtml(ui.TIP_ETIKET[r.tip] || r.tip)}</td>
+                <td class="num" data-th="En yüksek nokta">${ui.formatNumber(r.en_yuksek_rakim_m)} m</td>
+                <td data-th="Hava bölgesi">${ui.escapeHtml(r.hava_bolgesi)}</td>
+                <td class="cell-aside" data-th="Durum">${ui.statusBadge(r.durum)}</td>
                 <td><button type="button" class="btn btn-small" data-yol="${ui.escapeHtml(r.id)}">Durum değiştir</button></td>
               </tr>`).join('')}
           </tbody>
@@ -251,10 +261,10 @@ export async function mountDetail(el, ctx) {
           <li class="neighbor">
             <a class="neighbor-name" href="#/yerlesim/${encodeURIComponent(k.id)}">${ui.escapeHtml(k.ad)}</a>
             ${ui.typeLabel(k.tur)}
-            <span class="muted">${ui.escapeHtml(k.ilce)} · ${ui.formatNumber(k.rakim_m)} m</span>
+            <span class="neighbor-meta">${ui.escapeHtml(k.ilce)} · ${ui.formatNumber(k.rakim_m)} m rakım</span>
             <span class="neighbor-road">
               <a href="#/yol/${encodeURIComponent(k.yol_id)}">${ui.escapeHtml(k.yol_id)}</a>
-              · ${ui.formatNumber(k.uzunluk_km)} km ${ui.statusBadge(k.durum)}
+              <span>${ui.formatNumber(k.uzunluk_km)} km</span> ${ui.statusBadge(k.durum)}
             </span>
           </li>`).join('')}
       </ul>`;

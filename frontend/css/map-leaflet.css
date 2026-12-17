@@ -1,0 +1,396 @@
+/* Kış Kalkanı — Harita ekranı: ekranı kaplayan harita (içerik katmanı) ve
+   üstünde yüzen "cam" denetimler (işlev katmanı): süzgeçler, Harita/Şema,
+   yakınlaştırma, katman seçici, lejant, yol bilgi sayfası, ipuçları.
+   Etiketler ve işaretler haritanın parçasıdır → camsız (Apple Haritalar gibi).
+   Ortak değişkenler (tokens.css: --glass-*, --radius-*) kullanılır; yoksa yedekler.
+   Leaflet CSS'i CDN'den sonra yüklenir; ezmek için seçiciler .map-view ile başlar. */
+
+.map-view {
+  /* Yazı yoğun yüzeyler için daha opak cam ("regular" değil "strong") → 4.5:1 */
+  --g-bg: var(--glass-strong, rgba(250, 250, 252, 0.8));
+  --g-solid: var(--surface, #ffffff);
+  --g-border: var(--glass-border, rgba(0, 0, 0, 0.08));
+  --g-blur: var(--glass-blur, blur(24px) saturate(180%));
+  --g-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px -12px rgba(0, 0, 0, 0.18);
+  --g-r-sm: var(--radius-sm, 10px);
+  --g-r-md: var(--radius-md, 14px);
+  --g-r-lg: var(--radius-lg, 22px);
+  --g-text: var(--text, #1d1d1f);
+  --g-muted: #3f4651; /* cam üstünde her zeminde 4.5:1 için koyulaştırılmış ikincil yazı */
+  --g-fill: var(--segment-track, rgba(118, 118, 128, 0.12));
+  --g-sec: var(--segment-selected, #ffffff);
+  --g-ease: var(--ease, cubic-bezier(0.32, 0.72, 0, 1));
+  --g-sure: var(--dur, 0.3s);
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif);
+}
+@media (prefers-color-scheme: dark) {
+  .map-view {
+    --g-bg: var(--glass-strong, rgba(22, 22, 24, 0.74));
+    --g-solid: var(--surface, #1c1c1e);
+    --g-border: var(--glass-border, rgba(255, 255, 255, 0.1));
+    --g-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -14px rgba(0, 0, 0, 0.8);
+    --g-text: var(--text, #f5f5f7);
+    --g-muted: #c4ccd6;
+    --g-fill: var(--segment-track, rgba(118, 118, 128, 0.24));
+    --g-sec: var(--segment-selected, #636366);
+  }
+}
+
+/* ---------- Cam yüzey tarifi (yalnız yüzen denetimler) ---------- */
+.map-view .map-toolbar,
+.map-view .map-zoom,
+.map-view .map-legend,
+.map-view .map-side,
+.map-view .map-notice,
+.map-view .map-tooltip,
+.map-view .lf-ipucu,
+.map-view .leaflet-control-layers,
+.map-view .leaflet-control-scale-line,
+.map-view .leaflet-control-attribution {
+  background: var(--g-bg);
+  color: var(--g-text);
+  border: 1px solid var(--g-border);
+  box-shadow: var(--g-shadow);
+  -webkit-backdrop-filter: var(--g-blur);
+  backdrop-filter: var(--g-blur);
+}
+/* Bulanıklık yoksa veya kullanıcı saydamlığı azaltmak/kontrastı artırmak istiyorsa: opak yüzey */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .map-view .map-toolbar, .map-view .map-zoom, .map-view .map-legend, .map-view .map-side,
+  .map-view .map-notice, .map-view .map-tooltip, .map-view .lf-ipucu,
+  .map-view .leaflet-control-layers, .map-view .leaflet-control-attribution { background: var(--g-solid); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .map-view .map-toolbar, .map-view .map-zoom, .map-view .map-legend, .map-view .map-side,
+  .map-view .map-notice, .map-view .map-tooltip, .map-view .lf-ipucu,
+  .map-view .leaflet-control-layers, .map-view .leaflet-control-attribution {
+    background: var(--g-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---------- Harita kartı: üst bar altındaki alanı kaplar ---------- */
+.map-view .map-body {
+  position: relative;
+  display: block;
+  height: calc(100vh - var(--topbar-h, 60px) - 48px);
+  height: calc(100dvh - var(--topbar-h, 60px) - 48px);
+  min-height: 520px;
+  border-radius: var(--g-r-lg);
+  overflow: hidden;
+  border: 1px solid var(--g-border);
+  background: var(--map-bg);
+}
+.map-view .map-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0; /* Leaflet katmanları kendi içinde kalsın, paneller üstte */
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+  background: var(--map-bg);
+}
+/* Şema: düz yüzey + ince nokta deseni */
+.map-view.is-sema .map-canvas {
+  background: radial-gradient(circle, rgba(100, 116, 139, 0.2) 1px, transparent 1.3px) 0 0 / 24px 24px, var(--map-bg);
+}
+.map-view .map-svg { width: 100%; height: 100%; max-height: none; }
+.map-lf { position: absolute; inset: 0; background: var(--map-bg); }
+/* "Sade" zemin: OSM karoları soluk gri → renkli yollar öne çıkar (koyu temada ters çevrilir) */
+.map-view .lf-sade { filter: grayscale(0.9) brightness(1.04) contrast(0.88); }
+.map-lf[hidden], .map-view .map-status[hidden], .map-notice[hidden] { display: none; }
+.map-view .map-status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--g-text); }
+
+/* ---------- Sol üst: başlık + Harita/Şema + durum süzgeçleri ---------- */
+.map-view .map-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  max-width: calc(100% - 88px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--g-r-md);
+}
+.map-view .map-title { margin: 0 4px; font-size: 1.0625rem; font-weight: 600; }
+/* Bölümlü denetim: seçili parça yükseltilmiş zemin (renk değil) */
+.map-mode { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--g-r-sm); background: var(--g-fill); }
+.map-mode button {
+  min-height: 28px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--g-text);
+  cursor: pointer;
+  transition: background var(--g-sure) var(--g-ease), box-shadow var(--g-sure) var(--g-ease);
+}
+.map-mode button[aria-pressed="true"] { background: var(--g-sec); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.map-mode button:focus-visible,
+.map-view .map-zoom button:focus-visible,
+.map-legend summary:focus-visible {
+  outline: 2px solid var(--focus, #0071e3);
+  outline-offset: 1px;
+}
+.map-view .map-chip {
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--g-fill);
+  color: var(--g-text);
+  font-size: 0.8125rem;
+  transition: opacity var(--g-sure) var(--g-ease);
+}
+.map-view .map-chip:has(input:not(:checked)) { opacity: 0.6; }
+
+/* ---------- Sağ üst: yakınlaştırma ---------- */
+.map-view .map-zoom {
+  position: absolute; top: 12px; right: 12px; z-index: 5;
+  margin: 0; display: flex; flex-direction: column; padding: 4px; gap: 4px;
+  border-radius: var(--g-r-md);
+}
+.map-view .map-zoom button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--g-r-sm);
+  background: transparent;
+  color: var(--g-text);
+  font-size: 1.125rem;
+  line-height: 1;
+  transition: background var(--g-sure) var(--g-ease);
+}
+.map-view .map-zoom button:hover { background: var(--g-fill); }
+
+/* Uyarı (gerçek harita yüklenemedi) — ikonla, yalnız renge dayanmaz */
+.map-view .map-notice {
+  position: absolute;
+  top: 72px;
+  left: 12px;
+  z-index: 6;
+  max-width: min(540px, calc(100% - 88px));
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--g-r-md);
+  font-size: 0.875rem;
+}
+.map-notice::before { content: "⚠ "; font-weight: 700; }
+
+/* ---------- Sol alt: açılır lejant ---------- */
+.map-view .map-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 5;
+  width: 232px;
+  max-height: calc(100% - 112px);
+  overflow: auto;
+  padding: 0 12px;
+  border-radius: var(--g-r-md);
+  font-size: 0.8125rem;
+}
+.map-legend summary { display: flex; align-items: center; min-height: 36px; font-weight: 600; cursor: pointer; list-style: none; }
+.map-legend summary::-webkit-details-marker { display: none; }
+.map-legend summary::after {
+  content: "›";
+  margin-left: auto;
+  font-size: 1.1rem;
+  transform: rotate(90deg);
+  transition: transform var(--g-sure) var(--g-ease);
+}
+.map-legend:not([open]) summary::after { transform: none; }
+.map-view .map-legend li { min-height: 24px; }
+.map-view .map-legend .map-muted,
+.map-view .map-info .map-muted { color: var(--g-muted); }
+
+/* ---------- Sağ: yol bilgi sayfası (yalnız yol seçilince) ---------- */
+.map-view .map-side {
+  position: absolute;
+  top: 144px;
+  right: 12px;
+  z-index: 7;
+  width: 300px;
+  max-height: calc(100% - 256px);
+  overflow: auto;
+  display: none;
+  border-radius: var(--g-r-lg);
+  animation: map-sheet-sag var(--g-sure) var(--g-ease);
+}
+.map-view.has-secim .map-side { display: block; }
+.map-view .map-info { border: 0; background: transparent; padding: 16px; }
+.map-view .map-info h3 { font-size: 1.0625rem; font-weight: 600; }
+.map-view .map-dl dt { color: var(--g-muted); }
+.map-view .map-actions button {
+  min-height: 32px; border: 0; border-radius: var(--g-r-sm);
+  background: var(--g-fill); color: var(--g-text); font-weight: 600;
+}
+/* Tek belirgin düğme: "Durumu değiştir" (beyaz yazı 4.5:1 üstü dolgu) */
+.map-view .map-actions button[data-eylem="durum"] {
+  background: var(--primary-fill, #0071e3);
+  color: var(--primary-text, #fff);
+}
+.map-view .map-actions .map-link { background: transparent !important; }
+@keyframes map-sheet-sag { from { opacity: 0; transform: translateX(16px); } }
+@keyframes map-sheet-alt { from { opacity: 0; transform: translateY(24px); } }
+
+/* ---------- İpucu (tooltip) ---------- */
+.map-view .map-tooltip,
+.map-view .lf-ipucu {
+  width: max-content;
+  max-width: 272px;
+  white-space: normal;
+  padding: 8px 12px;
+  border-radius: var(--g-r-sm);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.map-view .lf-ipucu::before { display: none; }
+
+/* ---------- Yerleşim işaretleri (içerik katmanı, camsız) ---------- */
+.map-view .lf-dugum { background: none; border: 0; }
+.map-view .lf-dugum:focus { outline: none; }
+.map-view .lf-dugum:focus-visible .lf-pin,
+.map-view .lf-dugum:focus-visible .lf-koy { outline: 2px solid var(--focus, #0071e3); outline-offset: 2px; }
+/* Hastane iğnesi: döndürülmüş yuvarlak kare, ucu konumu gösterir */
+.lf-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #1d4ed8;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform var(--g-sure) var(--g-ease);
+}
+.lf-pin b { display: block; transform: rotate(45deg); color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; }
+.map-view .lf-dugum:hover .lf-pin { transform: rotate(-45deg) scale(1.08); }
+.lf-koy {
+  display: block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid #334155;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform var(--g-sure) var(--g-ease);
+}
+.map-view .lf-dugum:hover .lf-koy { transform: scale(1.3); }
+
+/* Yerleşim adı: harita yazısı gibi, zemin renginde ince hale ile her karoda okunur */
+.lf-ad {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.1;
+  font-weight: 600;
+  color: #111827;
+  pointer-events: none; /* altındaki yola tıklamayı engellemesin */
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff;
+}
+.lf-ad.is-merkez { font-size: 13px; font-weight: 700; }
+.lf-ad[hidden] { display: none; }
+/* Varsayılan: sağda. JS (etiketYerlestir) çakışmayı azaltan konumu inline yazar. */
+.lf-ad-sag { left: 100%; top: 50%; transform: translate(4px, -50%); }
+
+/* Yollar: üstüne gelince/seçilince JS çizgiyi ve kenarı biraz kalınlaştırır (parıltı yok) */
+.map-view .lf-yol { transition: stroke-width var(--g-sure) var(--g-ease), opacity var(--g-sure) var(--g-ease); }
+.map-view .lf-hit:focus { outline: none; }
+.map-view .lf-hit:focus-visible { stroke: var(--focus, #0071e3); stroke-opacity: 0.35; }
+
+/* Yol ortası işaretleri: riskli "!", kapalı "✕" (durum yalnız renkle verilmez) */
+.map-view .lf-rozet-kap { background: none; border: 0; }
+.lf-rozet {
+  display: block;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.r-kapali { background: #d32f2f; }
+.r-riskli { background: #e8850c; color: #1d1300; }
+
+/* ---------- Leaflet denetimleri ---------- */
+.map-view .leaflet-container { font-family: inherit; background: var(--map-bg); }
+.map-view .leaflet-control-layers { border-radius: var(--g-r-md); }
+.map-view .leaflet-control-layers-toggle { width: 36px; height: 36px; background-size: 20px 20px; }
+.map-view .leaflet-control-layers-expanded { padding: 8px 12px; font-size: 0.8125rem; }
+.map-view .leaflet-control-scale-line { border-top: 0; border-radius: 6px; padding: 0 6px; box-shadow: none; }
+.map-view .leaflet-control-attribution {
+  margin: 0 8px 8px 0 !important;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  box-shadow: none;
+}
+.map-view .leaflet-control-attribution a { color: var(--primary, #0066cc); }
+
+@media (prefers-color-scheme: dark) {
+  .map-view .lf-sade { filter: invert(1) hue-rotate(180deg) grayscale(0.85) brightness(0.82) contrast(0.9); }
+  .lf-koy { background: #e6ebf1; border-color: #0b1220; }
+  .lf-ad { color: #f1f5f9; text-shadow: 0 0 2px #0b1220, 0 0 2px #0b1220, 0 0 3px #0b1220, 0 0 4px #0b1220; }
+  .map-view .leaflet-control-layers-toggle { filter: invert(1) hue-rotate(180deg); }
+}
+
+/* ---------- Telefon (≤ 720px): dokunma hedefleri ≥ 44 px, bilgi alttan açılır ---------- */
+@media (max-width: 720px) {
+  .map-view .map-body {
+    height: calc(100vh - 150px);
+    height: calc(100dvh - 150px);
+    min-height: 460px;
+    border-radius: var(--g-r-md);
+  }
+  .map-view .map-toolbar { top: 8px; left: 8px; right: 8px; max-width: none; gap: 4px; padding: 4px; }
+  .map-view .map-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .map-mode { flex: 1 1 100%; }
+  .map-mode button { flex: 1; min-height: 44px; }
+  .map-view .map-chip { min-height: 44px; padding: 4px 8px; flex: 1 1 auto; justify-content: center; }
+  .map-view .map-zoom { top: auto; bottom: 120px; right: 8px; }
+  .map-view .map-zoom button { width: 44px; height: 44px; }
+  .map-view .map-notice { top: 112px; left: 8px; right: 8px; max-width: none; }
+  .map-view .map-legend { left: 8px; bottom: 8px; width: auto; max-width: calc(100% - 132px); }
+  .map-legend summary { min-height: 46px; }
+  .map-view .leaflet-control-layers-toggle { width: 44px; height: 44px; }
+  .map-view .map-actions button { min-height: 44px; }
+  /* Alttan açılan sayfa: ekranın altına sabit (harita kartı uzun olsa da görünür) */
+  .map-view .map-side {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: 60vh;
+    animation-name: map-sheet-alt;
+  }
+  .map-view .leaflet-control-attribution { max-width: 58vw; font-size: 9.5px; }
+}
+
+/* Hareket azaltma: geçiş ve animasyon yok */
+@media (prefers-reduced-motion: reduce) {
+  .map-view *, .map-view *::before, .map-view *::after { transition: none !important; animation: none !important; }
+}

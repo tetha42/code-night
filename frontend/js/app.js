@@ -132,10 +132,10 @@ async function render() {
     setActiveTab(null);
     document.title = 'Bulunamadı — Kış Kalkanı';
     app.innerHTML = `
-      <div class="state state-error" role="alert">
+      <div class="state state-error" role="alert"><div>
         Sayfa bulunamadı: <code>${ui.escapeHtml(path)}</code>.
         <a href="#${VARSAYILAN}">Ana ekrana dön</a>
-      </div>`;
+      </div></div>`;
     return;
   }
 
@@ -198,9 +198,9 @@ async function ozetYenile() {
     for (const y of yollar) if (y.durum in sayilar) sayilar[y.durum]++;
 
     ozetKutusu.innerHTML = ui.DURUMLAR.map((d) => `
-      <a class="summary-chip" href="#/yollar?durum=${d}"
+      <a class="summary-chip summary-${d}" href="#/yollar?durum=${d}"
          title="${ui.DURUM_ETIKET[d]} yolları listele">
-        <strong>${sayilar[d]}</strong> ${ui.statusBadge(d)}
+        <span class="dot" aria-hidden="true"></span><strong>${sayilar[d]}</strong> ${ui.DURUM_ETIKET[d]}
       </a>`).join('');
     ozetKutusu.hidden = false;
     baglantiUyarisi(false);

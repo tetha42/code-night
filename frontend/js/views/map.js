@@ -1,14 +1,16 @@
 // Kış Kalkanı — Harita / graf görünümü (ister 1.4)
-// Elle çizilen SVG: yerleşimler (düğüm) + yollar (kenar).
+// İki görünüm (araç çubuğundaki "Harita / Şema" düğmesi):
+//   Harita: gerçek harita (Leaflet + OpenStreetMap), kıvrımlı yollar → map-leaflet.js
+//   Şema:   elle çizilen SVG, internetsiz çalışır (bu dosya + map-geo.js)
+// Gerçek harita yüklenemezse (internet yok, CDN engelli) otomatik şemaya düşülür.
 // Yol rengi duruma göre: açık = yeşil, riskli = turuncu, kapalı = kırmızı.
-// Kütüphane, CDN, harita karosu yok → internetsiz çalışır.
-// Bu dosya: ekrana basma + etkileşim (ipucu, seçim, süzme, yakınlaştırma).
-// Saf hesaplar (projeksiyon, komşuluk, etiket, SVG metni) → map-geo.js
+// Bu dosya: ekran iskeleti, görünüm geçişi, süzme, bilgi paneli, şema etkileşimi.
 
 import {
-  DURUMLAR, DURUM_ETIKET, buildAdjacency, countByStatus, renderSvg,
-  legendHtml, roadTooltipHtml, nodeTooltipHtml, roadInfoHtml, kacis, r1,
+  buildAdjacency, countByStatus, renderSvg, iskeletHtml,
+  roadTooltipHtml, nodeTooltipHtml, roadInfoHtml, kacis, r1,
 } from './map-geo.js';
+import { leafletYukle, haritaKur } from './map-leaflet.js';
 
 // Diğer modüller (M2/M3 rota) tek yerden alabilsin diye yeniden dışa aktar
 export {
@@ -40,43 +42,14 @@ export function clearHighlight() {
 }
 
 // ---------------------------------------------------------------------------
-// Görünüm iskeleti
-// ---------------------------------------------------------------------------
-function iskeletHtml() {
-  const filtreler = DURUMLAR.map((d) => `<label class="map-chip chip-${d}">
-      <input type="checkbox" data-filtre="${d}" checked>
-      <span class="map-swatch sw-${d}"></span>${DURUM_ETIKET[d]} <b data-sayac="${d}">0</b></label>`).join('');
-  return `<section class="map-view">
-    <div class="map-toolbar">
-      <h2 class="map-title">Harita</h2>
-      <div class="map-filters" role="group" aria-label="Yolları duruma göre göster/gizle">${filtreler}</div>
-      <div class="map-zoom" role="group" aria-label="Yakınlaştırma">
-        <button type="button" data-zoom="in" title="Yakınlaştır" aria-label="Yakınlaştır">+</button>
-        <button type="button" data-zoom="out" title="Uzaklaştır" aria-label="Uzaklaştır">−</button>
-        <button type="button" data-zoom="reset" title="Tüm haritayı göster">Sığdır</button>
-      </div>
-    </div>
-    <div class="map-body">
-      <div class="map-canvas">
-        <div class="map-status">Harita yükleniyor…</div>
-        <div class="map-tooltip" role="tooltip" hidden></div>
-      </div>
-      <aside class="map-side">
-        <div class="map-info" aria-live="polite"></div>
-        <div class="map-legend">${legendHtml()}</div>
-      </aside>
-    </div>
-  </section>`;
-}
-
-// ---------------------------------------------------------------------------
 // mount(el, ctx) — kabuk (app.js) bu görünümü açarken çağırır
 // ---------------------------------------------------------------------------
 export async function mount(el, ctx = {}) {
   const api = ctx.api;
   const ui = ctx.ui || {};
   const git = typeof ctx.navigate === 'function' ? ctx.navigate : (h) => { location.hash = h; };
-  const params = ctx.params || {};
+  // #/harita?yol=Y01&rota=Y01,Y02 adresteki sorgudan da okunur
+  const params = { ...(ctx.query || {}), ...(ctx.params || {}) };
 
   // Görünüm durumu
   const s = {
@@ -87,15 +60,20 @@ export async function mount(el, ctx = {}) {
     vb: null, // görünen alan {x, y, w, h} — yakınlaştırma/kaydırma
     boyut: null, // tam harita {w, h}
     vurgu: params.rota ? String(params.rota).split(',').filter(Boolean) : bekleyenVurgu,
+    mod: params.gorunum === 'sema' ? 'sema' : 'harita', // varsayılan: gerçek harita
   };
 
-  el.innerHTML = iskeletHtml();
+  el.innerHTML = iskeletHtml(s.mod);
   const kok = el.querySelector('.map-view');
   const tuval = kok.querySelector('.map-canvas');
   const durumKutu = kok.querySelector('.map-status');
   const ipucu = kok.querySelector('.map-tooltip');
   const bilgi = kok.querySelector('.map-info');
+  const lfKap = kok.querySelector('.map-lf'); // Leaflet haritasının kutusu
+  const uyari = kok.querySelector('.map-notice');
   let svg = null;
+  let lf = null; // Leaflet denetleyicisi (ilk "Harita" açılışında kurulur)
+  let deneme = 0; // eski bir yükleme denemesi geç biterse yok saymak için
 
   // ---- veri yükle + çiz ----
   async function yukle() {
@@ -110,15 +88,71 @@ export async function mount(el, ctx = {}) {
       durumKutu.querySelector('.map-retry')?.addEventListener('click', yukle);
       return;
     }
-    ciz();
+    await ciz();
   }
 
-  function ciz() {
+  // Veri hazırla, sonra seçili görünümü çiz (harita olmazsa şema)
+  async function ciz() {
     const g = s.graph || {};
     s.byNode = Object.fromEntries((g.dugumler || []).map((n) => [n.id, n]));
     s.byRoad = Object.fromEntries((g.kenarlar || []).map((e) => [e.id, e]));
     s.adj = buildAdjacency(g.kenarlar);
+    sayaclar();
+    if (s.mod === 'harita' && (await haritaCiz())) return;
+    semaCiz();
+  }
 
+  // ---- Harita (Leaflet): başarılıysa true, değilse false (çağıran şemaya düşer) ----
+  async function haritaCiz() {
+    const benim = ++deneme;
+    svg?.remove(); svg = null;
+    lfKap.hidden = false; // Leaflet görünür bir kutuda kurulmalı
+    durumKutu.hidden = !!lf;
+    try {
+      if (!lf) {
+        durumKutu.textContent = 'Harita yükleniyor…';
+        const L = await leafletYukle(6000);
+        if (benim !== deneme || !kok.isConnected) return true; // bu arada başka görünüme geçildi
+        lf = haritaKur(L, lfKap, { yolSec: (id) => etkinlestir({ road: id }), yerlesimAc: (id) => etkinlestir({ node: id }) });
+      }
+      durumKutu.hidden = true;
+      lf.boyutla();
+      lf.ciz(s.graph, s.adj);
+      lf.filtre(s.filtre);
+      lf.sec(s.secili);
+      lf.vurgula(s.vurgu || []);
+      seciliGoster();
+      // Karolar gelmezse (internet yok) arka planda şemaya geç
+      lf.karoBekle(6000).then((ok) => { if (!ok && benim === deneme && s.mod === 'harita') geriDus(); });
+      return true;
+    } catch (err) {
+      if (benim !== deneme) return true;
+      console.warn('Gerçek harita açılamadı:', err?.message || err);
+      geriDus(false);
+      return false;
+    }
+  }
+
+  // Gerçek harita olmadı → kısa uyarı + şema
+  function geriDus(semaDa = true) {
+    deneme++;
+    s.mod = 'sema';
+    modDugmeleri();
+    uyari.textContent = 'Gerçek harita yüklenemedi (internet yok ya da harita sunucusuna ulaşılamıyor). '
+      + 'Şema görünümü gösteriliyor; tekrar denemek için "Harita" düğmesine basın.';
+    uyari.hidden = false;
+    if (semaDa) semaCiz();
+  }
+
+  function modDugmeleri() {
+    kok.querySelectorAll('[data-mod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mod === s.mod)));
+    kok.classList.toggle('is-sema', s.mod === 'sema');
+  }
+
+  // ---- Şema (SVG) ----
+  function semaCiz() {
+    const g = s.graph || {};
+    lfKap.hidden = true;
     const { svg: metin, width, height } = renderSvg(g);
     s.boyut = { w: width, h: height };
     if (!s.vb) s.vb = { x: 0, y: 0, w: width, h: height }; // yenilemede görünüm korunur
@@ -131,7 +165,6 @@ export async function mount(el, ctx = {}) {
     if (bos) durumKutu.textContent = 'Gösterilecek yerleşim yok.';
 
     vbUygula();
-    sayaclar();
     filtreUygula();
     seciliGoster();
     vurgula(s.vurgu || []);
@@ -145,6 +178,7 @@ export async function mount(el, ctx = {}) {
 
   // İşareti kaldırılan durumdaki yolları gizle
   function filtreUygula() {
+    lf?.filtre(s.filtre);
     svg?.querySelectorAll('[data-road]').forEach((g) => {
       const e = s.byRoad[g.dataset.road];
       g.classList.toggle('is-hidden', !!e && s.filtre[e.durum] === false);
@@ -154,6 +188,7 @@ export async function mount(el, ctx = {}) {
   // ---- vurgu (rota): seçilen yollar + uçlarındaki yerleşimler öne çıkar ----
   function vurgula(ids) {
     s.vurgu = ids && ids.length ? ids.map(String) : null;
+    lf?.vurgula(s.vurgu || []);
     if (!svg) return;
     const kume = new Set(s.vurgu || []);
     const dugumKume = new Set();
@@ -199,8 +234,10 @@ export async function mount(el, ctx = {}) {
 
   // ---- seçim / bilgi paneli ----
   function seciliGoster() {
+    lf?.sec(s.secili);
     svg?.querySelectorAll('[data-road]').forEach((g) => g.classList.toggle('is-selected', g.dataset.road === s.secili));
     bilgi.innerHTML = roadInfoHtml(s.byRoad[s.secili], typeof ui.openStatusDialog === 'function');
+    kok.classList.toggle('has-secim', !!s.byRoad[s.secili]); // bilgi paneli yalnız seçimde görünür
   }
 
   bilgi.addEventListener('click', (ev) => {
@@ -251,9 +288,22 @@ export async function mount(el, ctx = {}) {
 
   kok.querySelector('.map-zoom').addEventListener('click', (ev) => {
     const z = ev.target.closest('button[data-zoom]')?.dataset.zoom;
+    if (s.mod === 'harita' && lf && !lfKap.hidden) { if (z) lf.zoom(z); return; }
     if (z === 'in') zoom(1 / 1.4);
     else if (z === 'out') zoom(1.4);
     else if (z === 'reset' && s.boyut) { s.vb = { x: 0, y: 0, w: s.boyut.w, h: s.boyut.h }; vbUygula(); }
+  });
+
+  // Harita / Şema düğmesi (seçim adrese yazılır: #/harita?gorunum=sema)
+  kok.querySelector('.map-mode').addEventListener('click', (ev) => {
+    const m = ev.target.closest('button[data-mod]')?.dataset.mod;
+    if (!m || m === s.mod || !s.graph) return;
+    s.mod = m;
+    uyari.hidden = true;
+    modDugmeleri();
+    if (typeof ctx.setQuery === 'function') ctx.setQuery({ ...(ctx.query || {}), gorunum: m === 'sema' ? 'sema' : '' });
+    ipucuGizle();
+    ciz();
   });
 
   kok.querySelector('.map-filters').addEventListener('change', (ev) => {
@@ -327,6 +377,8 @@ export async function mount(el, ctx = {}) {
   });
   tuval.addEventListener('focusout', ipucuGizle);
 
+  modDugmeleri();
+  if (window.matchMedia?.('(max-width: 720px)').matches) kok.querySelector('.map-legend').open = false; // telefonda lejant kapalı başlar
   await yukle();
   // Kabuk isterse bu örneği doğrudan da kullanabilir
   return { highlightPath: (ids) => vurgula(ids || []), clearHighlight: () => vurgula([]), refresh: yukle };

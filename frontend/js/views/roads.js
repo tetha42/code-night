@@ -4,6 +4,9 @@
 //   mountHistory → #/gecmis     (ister 1.5: tüm yolların değişiklik geçmişi)
 // Her mount(el, ctx): el = çizilecek kutu, ctx = { api, ui, navigate, params, query, setQuery }
 
+// Yol detay başlığındaki simge (iki nokta arasında kıvrımlı yol)
+const IKON_YOL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/></svg>';
+
 // Geçmiş tablosu (detay ve genel geçmiş ekranı ortak kullanır).
 // yolSutunu = true ise hangi yol olduğu da gösterilir.
 function historyTable(ui, kayitlar, yolSutunu) {
@@ -19,12 +22,12 @@ function historyTable(ui, kayitlar, yolSutunu) {
         <tbody>
           ${kayitlar.map((h) => `
             <tr>
-              <td><time datetime="${ui.escapeHtml(h.ne_zaman)}">${ui.formatDate(h.ne_zaman)}</time></td>
-              ${yolSutunu ? `<td><a href="#/yol/${encodeURIComponent(h.yol_id)}">${ui.escapeHtml(h.yol_id)}</a>
+              <td class="${yolSutunu ? 'cell-aside' : 'cell-title'}" data-th="Ne zaman"><time datetime="${ui.escapeHtml(h.ne_zaman)}">${ui.formatDate(h.ne_zaman)}</time></td>
+              ${yolSutunu ? `<td class="cell-title"><a href="#/yol/${encodeURIComponent(h.yol_id)}">${ui.escapeHtml(h.yol_id)}</a>
                 ${h.baslangic_ad ? `<small class="muted">${ui.escapeHtml(h.baslangic_ad)} – ${ui.escapeHtml(h.bitis_ad)}</small>` : ''}</td>` : ''}
-              <td>${ui.escapeHtml(h.kim)}</td>
-              <td class="nowrap">${ui.statusChange(h.eski_durum, h.yeni_durum)}</td>
-              <td class="reason">${ui.escapeHtml(h.gerekce)}</td>
+              <td data-th="Kim">${ui.escapeHtml(h.kim)}</td>
+              <td class="nowrap" data-th="Değişiklik">${ui.statusChange(h.eski_durum, h.yeni_durum)}</td>
+              <td class="reason cell-wide" data-th="Gerekçe">${ui.escapeHtml(h.gerekce)}</td>
             </tr>`).join('')}
         </tbody>
       </table>
@@ -101,22 +104,22 @@ export async function mountList(el, ctx) {
         <table class="table">
           <thead><tr>
             <th>Yol</th><th>Güzergâh</th><th class="num">Uzunluk</th><th>Tip</th>
-            <th class="num">En yüksek nokta</th><th>Hava bölgesi</th><th>Durum</th><th></th>
+            <th class="num">En yüksek nokta</th><th>Hava bölgesi</th><th>Durum</th><th><span class="sr-only">İşlem</span></th>
           </tr></thead>
           <tbody>
             ${liste.map((r) => `
               <tr>
-                <td><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
-                <td>
+                <td class="cell-title"><a href="#/yol/${encodeURIComponent(r.id)}">${ui.escapeHtml(r.id)}</a></td>
+                <td class="cell-wide" data-th="Güzergâh">
                   <a href="#/yerlesim/${encodeURIComponent(r.baslangic)}">${ui.escapeHtml(r.baslangic_ad || r.baslangic)}</a>
                   –
                   <a href="#/yerlesim/${encodeURIComponent(r.bitis)}">${ui.escapeHtml(r.bitis_ad || r.bitis)}</a>
                 </td>
-                <td class="num">${ui.formatNumber(r.uzunluk_km)} km</td>
-                <td>${ui.escapeHtml(ui.TIP_ETIKET[r.tip] || r.tip)}</td>
-                <td class="num">${ui.formatNumber(r.en_yuksek_rakim_m)} m</td>
-                <td>${ui.escapeHtml(r.hava_bolgesi)}</td>
-                <td>${ui.statusBadge(r.durum)}</td>
+                <td class="num" data-th="Uzunluk">${ui.formatNumber(r.uzunluk_km)} km</td>
+                <td data-th="Tip">${ui.escapeHtml(ui.TIP_ETIKET[r.tip] || r.tip)}</td>
+                <td class="num" data-th="En yüksek nokta">${ui.formatNumber(r.en_yuksek_rakim_m)} m</td>
+                <td data-th="Hava bölgesi">${ui.escapeHtml(r.hava_bolgesi)}</td>
+                <td class="cell-aside" data-th="Durum">${ui.statusBadge(r.durum)}</td>
                 <td><button type="button" class="btn btn-small" data-yol="${ui.escapeHtml(r.id)}">Durum değiştir</button></td>
               </tr>`).join('')}
           </tbody>
@@ -174,22 +177,24 @@ export async function mountDetail(el, ctx) {
     const b = yol.bitis_ad || yol.bitis;
     el.innerHTML = `
       ${geri}
-      <div class="page-head page-head-row">
-        <div>
+      <header class="detail-head">
+        <span class="detail-icon" aria-hidden="true">${IKON_YOL}</span>
+        <div class="detail-title">
           <h1>Yol ${ui.escapeHtml(yol.id)} ${ui.statusBadge(yol.durum)}</h1>
-          <p>
+          <p class="detail-meta">
             <a href="#/yerlesim/${encodeURIComponent(yol.baslangic)}">${ui.escapeHtml(a)}</a>
-            ↔
+            <span aria-label="ile">↔</span>
             <a href="#/yerlesim/${encodeURIComponent(yol.bitis)}">${ui.escapeHtml(b)}</a>
+            <span class="tag">${ui.escapeHtml(ui.TIP_ETIKET[yol.tip] || yol.tip)}</span>
           </p>
         </div>
         <button type="button" class="btn btn-primary" data-act="durum">Durum değiştir</button>
-      </div>
+      </header>
 
       <dl class="facts">
-        <div><dt>Uzunluk</dt><dd>${ui.formatNumber(yol.uzunluk_km)} km</dd></div>
+        <div><dt>Uzunluk</dt><dd>${ui.formatNumber(yol.uzunluk_km)}<span class="unit">km</span></dd></div>
         <div><dt>Tip</dt><dd>${ui.escapeHtml(ui.TIP_ETIKET[yol.tip] || yol.tip)}</dd></div>
-        <div><dt>En yüksek nokta</dt><dd>${ui.formatNumber(yol.en_yuksek_rakim_m)} m</dd></div>
+        <div><dt>En yüksek nokta</dt><dd>${ui.formatNumber(yol.en_yuksek_rakim_m)}<span class="unit">m</span></dd></div>
         <div><dt>Hava bölgesi</dt><dd>${ui.escapeHtml(yol.hava_bolgesi)}</dd></div>
         <div><dt>Değişiklik sayısı</dt><dd>${gecmis.length}</dd></div>
       </dl>
