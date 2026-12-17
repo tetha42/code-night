@@ -3,18 +3,16 @@
 // ---------------------------------------------------------------------
 // Bu dosya üç iş yapar:
 //   1) SQLite veritabanını açar ve şemayı (tabloları) kurar.
-//   2) data/*.json tohum verisini içe aktarır (ister 1.1).
+//   2) data/*.json tohum verisini (M2: hava.json dahil) içe aktarır (ister 1.1).
 //   3) Sunucunun kullandığı sorgu fonksiyonlarını sağlar (depo / repository).
 // Bağımlılık yok: Node'un yerleşik `node:sqlite` modülü kullanılır.
-//
-// Komut satırı:
-//   node backend/db.js --import          → JSON'ları içe aktarır (tekrar çalıştırılabilir)
-//   node backend/db.js --import --reset  → her şeyi siler ve baştan yükler
+// Komut satırı kullanımı dosyanın sonunda (npm run import / npm run reset).
 // =====================================================================
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { havaDosyasiCoz } from './risk.js';
 
 const BURASI = dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +63,17 @@ CREATE TABLE IF NOT EXISTS durum_gecmisi (
   eski_durum  TEXT NOT NULL,
   yeni_durum  TEXT NOT NULL,
   gerekce     TEXT NOT NULL
+);
+
+-- Modül 2: saatlik hava (data/hava.json). Her ilçe için 24 saat, (ilce, saat) tekil.
+CREATE TABLE IF NOT EXISTS hava (
+  ilce        TEXT NOT NULL,
+  saat        INTEGER NOT NULL CHECK (saat BETWEEN 0 AND 23),
+  zaman       TEXT NOT NULL,   -- dosyadaki gibi, ör. 2027-01-15T05:00
+  kar_cm      REAL NOT NULL,
+  ruzgar_kmh  REAL NOT NULL,
+  sicaklik_c  REAL NOT NULL,
+  PRIMARY KEY (ilce, saat)
 );
 
 CREATE INDEX IF NOT EXISTS idx_yollar_baslangic ON yollar(baslangic);
@@ -150,12 +159,17 @@ export function iceAktar(db, { reset = false, klasor = VERI_KLASORU } = {}) {
       uzunluk_km=excluded.uzunluk_km, tip=excluded.tip,
       en_yuksek_rakim_m=excluded.en_yuksek_rakim_m, hava_bolgesi=excluded.hava_bolgesi`);
 
+  // hava.json (Modül 2) varsa önce TAMAMI doğrulanır; bozuksa hiçbir şey yazılmaz
+  const hava = havaOku(klasor);
+
   transaction(db, () => {
     if (reset) {
       // Sıra önemli (yabancı anahtarlar): önce geçmiş, sonra yollar, en son yerleşimler
-      db.exec('DELETE FROM durum_gecmisi; DELETE FROM yollar; DELETE FROM yerlesimler;');
+      db.exec('DELETE FROM durum_gecmisi; DELETE FROM hava;');
+      db.exec('DELETE FROM yollar; DELETE FROM yerlesimler;');
       db.exec("DELETE FROM sqlite_sequence WHERE name = 'durum_gecmisi';");
     }
+    if (hava) havaYaz(db, hava);
     for (const y of yerlesimler) {
       yerlesimEkle.run(y.id, y.ad, y.ilce, y.tur, y.rakim_m, y.lat, y.lon,
         y.hastane ? 1 : 0, y.nufus ?? null);
@@ -169,10 +183,32 @@ export function iceAktar(db, { reset = false, klasor = VERI_KLASORU } = {}) {
   return { yerlesim: yerlesimler.length, yol: yollarJson.length };
 }
 
-// İlk çalıştırmada (tablolar boşsa) otomatik içe aktarır; doluysa dokunmaz
-export function bossaIceAktar(db) {
+// data/hava.json → doğrulanmış kayıt listesi; dosya yoksa null
+function havaOku(klasor) {
+  const dosya = join(klasor, 'hava.json');
+  if (!existsSync(dosya)) return null;
+  return havaDosyasiCoz(JSON.parse(readFileSync(dosya, 'utf8').replace(/^\uFEFF/, '')));
+}
+
+// UPSERT: (ilce, saat) varsa değerler güncellenir → tekrar çalıştırılabilir
+function havaYaz(db, kayitlar) {
+  const ekle = db.prepare(`
+    INSERT INTO hava (ilce, saat, zaman, kar_cm, ruzgar_kmh, sicaklik_c) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(ilce, saat) DO UPDATE SET zaman=excluded.zaman, kar_cm=excluded.kar_cm,
+      ruzgar_kmh=excluded.ruzgar_kmh, sicaklik_c=excluded.sicaklik_c`);
+  for (const k of kayitlar) ekle.run(k.ilce, k.saat, k.zaman, k.kar_cm, k.ruzgar_kmh, k.sicaklik_c);
+}
+
+export const havaSayisi = (db) => db.prepare('SELECT COUNT(*) AS n FROM hava').get().n;
+
+// Tablolar boşsa her şeyi içe aktarır; doluysa dokunmaz (hava boşsa sadece hava).
+export function bossaIceAktar(db, klasor = VERI_KLASORU) {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM yerlesimler').get();
-  return n === 0 ? iceAktar(db) : null;
+  if (n === 0) return iceAktar(db, { klasor });
+  const hava = havaSayisi(db) === 0 ? havaOku(klasor) : null;
+  if (!hava) return null;
+  transaction(db, () => havaYaz(db, hava));
+  return { hava: hava.length };
 }
 
 // =====================================================================
@@ -298,8 +334,17 @@ export function yolGecmisi(db, id) {
     FROM durum_gecmisi WHERE yol_id = ? ORDER BY ne_zaman DESC, id DESC`).all(id).map(duz);
 }
 
-// Tüm geçmiş, yol uçlarının adlarıyla birlikte
-export function tumGecmis(db) {
+// Tüm geçmiş, yol uçlarının adlarıyla birlikte.
+// İsteğe bağlı filtreler: kim (içinde geçen), yol (tam id), limit (en yeni N kayıt).
+// Filtresiz çağrı Modül 1'deki cevabın aynısını döner.
+export function tumGecmis(db, { kim, yol, limit } = {}) {
+  const kosullar = [];
+  const degerler = [];
+  if (kim) { kosullar.push("g.kim LIKE '%' || ? || '%'"); degerler.push(kim); }
+  if (yol) { kosullar.push('g.yol_id = ?'); degerler.push(yol); }
+  const where = kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : '';
+  const sinir = limit ? 'LIMIT ?' : '';
+  if (limit) degerler.push(limit);
   return db.prepare(`
     SELECT g.id, g.yol_id, g.kim, g.ne_zaman, g.eski_durum, g.yeni_durum, g.gerekce,
            b.ad AS baslangic_ad, s.ad AS bitis_ad
@@ -307,7 +352,8 @@ export function tumGecmis(db) {
     JOIN yollar y ON y.id = g.yol_id
     JOIN yerlesimler b ON b.id = y.baslangic
     JOIN yerlesimler s ON s.id = y.bitis
-    ORDER BY g.ne_zaman DESC, g.id DESC`).all().map(duz);
+    ${where}
+    ORDER BY g.ne_zaman DESC, g.id DESC ${sinir}`).all(...degerler).map(duz);
 }
 
 // Graf görünümü (ister 1.4): düğümler = yerleşimler, kenarlar = yollar
@@ -329,18 +375,26 @@ export function meta(db) {
 }
 
 // =====================================================================
-// Komut satırı: node backend/db.js --import [--reset]
+// Komut satırı:
+//   node backend/db.js --import [--reset]
+//   node backend/db.js --kapatma data/S1_kapatma_listesi.json [--kuru]   (S1)
 // =====================================================================
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const argv = process.argv.slice(2);
-  if (!argv.includes('--import')) {
-    console.log('Kullanım: node backend/db.js --import [--reset]');
+  if (argv.includes('--kapatma')) {
+    // Kapatma listesi işi kapatma.js'te (dinamik import: döngüsel bağımlılık olmasın)
+    import('./kapatma.js').then((m) => {
+      process.exitCode = m.kapatmaKomutu(argv.filter((a) => a !== '--kapatma'));
+    });
+  } else if (argv.includes('--import')) {
+    const reset = argv.includes('--reset');
+    const db = dbAc();
+    const sonuc = iceAktar(db, { reset });
+    console.log(`İçe aktarıldı${reset ? ' (sıfırlanarak)' : ''}: ${sonuc.yerlesim} yerleşim, ` +
+      `${sonuc.yol} yol, ${havaSayisi(db)} saatlik hava → ${process.env.DB_PATH || VARSAYILAN_DB}`);
+    db.close();
+  } else {
+    console.log('Kullanım: node backend/db.js --import [--reset] | --kapatma <dosya.json> [--kuru]');
     process.exit(1);
   }
-  const reset = argv.includes('--reset');
-  const db = dbAc();
-  const sonuc = iceAktar(db, { reset });
-  console.log(`İçe aktarıldı${reset ? ' (sıfırlanarak)' : ''}: ` +
-    `${sonuc.yerlesim} yerleşim, ${sonuc.yol} yol → ${process.env.DB_PATH || VARSAYILAN_DB}`);
-  db.close();
 }

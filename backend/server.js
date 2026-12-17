@@ -6,8 +6,8 @@
 //   /...      → frontend/ klasöründeki statik dosyalar
 // Çalıştırma:  node backend/server.js   (PORT=3000, DB_PATH=backend/data/kiskalkani.db)
 //
-// Yeni uç nokta eklemek (M2 hava riski, M3 rota): ROTALAR dizisine
-// { yontem, yol, isleyici } satırı eklemek yeterli.
+// Yeni uç nokta eklemek: ROTALAR dizisine { yontem, yol, isleyici } satırı
+// eklemek yeterli (Modül 2 işleyicileri rotalar-m2.js'te).
 // =====================================================================
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -16,113 +16,28 @@ import { fileURLToPath } from 'node:url';
 import {
   dbAc, bossaIceAktar, DURUMLAR, TIPLER, TURLER,
   yerlesimListele, yerlesimDetay, yolListele, yolGetir, yolDurumGuncelle,
-  yolGecmisi, tumGecmis, graf, meta,
+  yolGecmisi, graf, meta,
 } from './db.js';
+
+import {
+  HttpHata, bulunamadi, gecersiz, CORS, jsonGonder, hataGonder, HamCevap,
+  govdeOku, jsonCoz, sorguDegeri, listedeOlmali, zorunluMetin, kalipDerle, rotaBul, MIME,
+} from './http-ortak.js';
+import * as m2 from './rotalar-m2.js';
+import { kapatmaIceAktarIsleyici, izoleKoyAnalizi } from './kapatma.js';
+
+// Testler ve M2 modülü hata sınıfını buradan da alabilsin (eski içe aktarmalar bozulmasın)
+export { HttpHata };
 
 const BURASI = dirname(fileURLToPath(import.meta.url));
 const FRONTEND = resolve(BURASI, '..', 'frontend');
-const GOVDE_SINIRI = 1024 * 1024; // istek gövdesi en fazla 1 MB
+
+// /hava ve /hava/ istekleri statik dosya değil API'dir (ister 2.1 örneği)
+const HAVA_TAKMA_ADI = /^\/hava\/?$/;
 
 // Sıralama seçenekleri: API adı → yerleşim alanı (db.js bu adları kullanır)
 const SIRALAMALAR = ['rakim', 'nufus', 'ad'];
 const YONLER = ['asc', 'desc'];
-
-// --- Hata yönetimi -------------------------------------------------------
-// İşleyiciler HttpHata fırlatır; ana döngü onu {hata:{kod,mesaj}} gövdesine çevirir.
-export class HttpHata extends Error {
-  constructor(kod, mesaj, basliklar = {}) {
-    super(mesaj);
-    this.kod = kod;
-    this.basliklar = basliklar;
-  }
-}
-const bulunamadi = (mesaj) => new HttpHata(404, mesaj);
-const gecersiz = (mesaj) => new HttpHata(400, mesaj);
-
-// CORS: frontend başka porttan (ör. python http.server) da çağırabilsin
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Max-Age': '86400',
-};
-
-function jsonGonder(res, kod, veri, basliklar = {}) {
-  const govde = JSON.stringify(veri);
-  res.writeHead(kod, {
-    ...CORS,
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(govde),
-    'Cache-Control': 'no-store',
-    ...basliklar,
-  });
-  res.end(govde);
-}
-
-function hataGonder(res, kod, mesaj, basliklar = {}) {
-  jsonGonder(res, kod, { hata: { kod, mesaj } }, basliklar);
-}
-
-// İstek gövdesini ham metin olarak okur (JSON'a çevirmek ayrı adımdır;
-// böylece "yol yok → 404" kontrolü gövde doğrulamasından ÖNCE yapılabilir)
-function govdeOku(req) {
-  return new Promise((coz, reddet) => {
-    const parcalar = [];
-    let boyut = 0;
-    req.on('data', (parca) => {
-      boyut += parca.length;
-      if (boyut > GOVDE_SINIRI) {
-        reddet(new HttpHata(413, 'İstek gövdesi çok büyük (en fazla 1 MB).'));
-        req.destroy();
-        return;
-      }
-      parcalar.push(parca);
-    });
-    req.on('end', () => coz(Buffer.concat(parcalar).toString('utf8')));
-    req.on('error', reddet);
-  });
-}
-
-function jsonCoz(metin) {
-  if (!metin || !metin.trim()) throw gecersiz('İstek gövdesi boş; JSON bekleniyor.');
-  let veri;
-  try {
-    veri = JSON.parse(metin);
-  } catch {
-    throw gecersiz('İstek gövdesi geçerli bir JSON değil.');
-  }
-  if (!veri || typeof veri !== 'object' || Array.isArray(veri)) {
-    throw gecersiz('İstek gövdesi bir JSON nesnesi olmalı.');
-  }
-  return veri;
-}
-
-// --- Doğrulama yardımcıları ------------------------------------------------
-// Sorgu parametresi: boş string "filtre yok" demektir
-function sorguDegeri(sorgu, ad) {
-  const deger = sorgu.get(ad);
-  return deger === null || deger.trim() === '' ? undefined : deger.trim();
-}
-
-// Değer verilmişse izin verilen listede olmalı; değilse 400
-function listedeOlmali(deger, liste, alan) {
-  if (deger !== undefined && !liste.includes(deger)) {
-    throw gecersiz(`Geçersiz ${alan} değeri: "${deger}". Geçerli değerler: ${liste.join(', ')}.`);
-  }
-  return deger;
-}
-
-// Zorunlu metin alanı: string olmalı, boş olmamalı, çok uzun olmamalı
-function zorunluMetin(govde, alan, enFazla) {
-  const deger = govde[alan];
-  if (typeof deger !== 'string' || deger.trim() === '') {
-    throw gecersiz(`"${alan}" alanı zorunludur ve boş olamaz.`);
-  }
-  if (deger.trim().length > enFazla) {
-    throw gecersiz(`"${alan}" alanı en fazla ${enFazla} karakter olabilir.`);
-  }
-  return deger.trim();
-}
 
 // =====================================================================
 // İŞLEYİCİLER — her biri (baglam) alır, JSON'a çevrilecek veriyi döner
@@ -209,71 +124,48 @@ const ROTALAR = [
   { yontem: 'PATCH', yol: '/api/yollar/:id/durum', isleyici: yolDurumDegistir },
   { yontem: 'PUT', yol: '/api/yollar/:id/durum', isleyici: yolDurumDegistir },
   { yontem: 'GET', yol: '/api/yollar/:id/gecmis', isleyici: yolGecmisListe },
-  { yontem: 'GET', yol: '/api/gecmis', isleyici: ({ db }) => tumGecmis(db) },
+  // Geçmiş: filtresiz çağrı M1 ile aynı; ?kim=&yol=&limit= filtreleri eklendi
+  { yontem: 'GET', yol: '/api/gecmis', isleyici: m2.gecmisListe },
+
+  // --- Modül 2: hava, risk motoru ve rota (işleyiciler rotalar-m2.js'te) ---
+  // Görev örneği /api öneki olmadan yazılmış: GET /hava da aynı işleyiciye gider
+  { yontem: 'GET', yol: '/api/hava', isleyici: m2.havaListesi },
+  { yontem: 'GET', yol: '/hava', isleyici: m2.havaListesi },
+  { yontem: 'GET', yol: '/api/risk', isleyici: m2.riskListesi },
+  { yontem: 'GET', yol: '/api/risk/kurallar', isleyici: m2.riskKurallari },
+  { yontem: 'GET', yol: '/api/yollar/:id/risk', isleyici: m2.yolRiskDetay },
+  { yontem: 'GET', yol: '/api/rota', isleyici: m2.rota },
+  { yontem: 'GET', yol: '/api/rota/koyler', isleyici: m2.koylerinRotalari },
+  // S1: kayıtlı duruma göre izole köyler (?kapat=&ac= benzetimi, yazmaz) — kapatma.js
+  { yontem: 'GET', yol: '/api/analiz/izole-koyler', isleyici: izoleKoyAnalizi },
+  // S1: valilik kapatma listesini içe aktar (tek transaction, ya hep ya hiç)
+  { yontem: 'POST', yol: '/api/kapatma/ice-aktar', isleyici: kapatmaIceAktarIsleyici },
+
+  // --- Sürpriz görevlere hazırlık: istatistik, CSV, toplu değişiklik ---
+  { yontem: 'GET', yol: '/api/istatistik', isleyici: m2.istatistikler },
+  { yontem: 'POST', yol: '/api/yollar/toplu-durum', isleyici: m2.topluDurum },
+  // CSV: JSON listeleriyle AYNI filtreler (aynı işleyici), sadece biçim farklı
+  { yontem: 'GET', yol: '/api/yollar.csv', isleyici: (b) => m2.yollarCsv(b, yollarListe(b)) },
+  {
+    yontem: 'GET', yol: '/api/yerlesimler.csv',
+    isleyici: (b) => m2.yerlesimlerCsv(b, yerlesimlerListe(b)),
+  },
+  { yontem: 'GET', yol: '/api/gecmis.csv', isleyici: m2.gecmisCsv },
 ].map((rota) => ({ ...rota, ...kalipDerle(rota.yol) }));
-
-// "/api/yollar/:id" → /^\/api\/yollar\/([^/]+)$/ ve ['id']
-function kalipDerle(yol) {
-  const adlar = [];
-  const kaynak = yol.split('/').map((parca) => {
-    if (parca.startsWith(':')) { adlar.push(parca.slice(1)); return '([^/]+)'; }
-    return parca.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }).join('/');
-  return { kalip: new RegExp(`^${kaynak}$`), adlar };
-}
-
-// Yolu eşleşen rotaları bulur; yöntem uyuşmazsa 405, hiç eşleşme yoksa 404
-function rotaBul(yontem, yol) {
-  const izinli = new Set();
-  for (const rota of ROTALAR) {
-    const eslesme = rota.kalip.exec(yol);
-    if (!eslesme) continue;
-    const parametreler = {};
-    rota.adlar.forEach((ad, i) => {
-      try { parametreler[ad] = decodeURIComponent(eslesme[i + 1]); }
-      catch { throw gecersiz('URL kodlaması bozuk.'); }
-    });
-    if (rota.yontem === yontem) return { rota, parametreler };
-    izinli.add(rota.yontem);
-  }
-  if (izinli.size) {
-    const allow = [...izinli, 'OPTIONS'].join(', ');
-    throw new HttpHata(405, `Bu adreste ${yontem} yöntemi desteklenmiyor. İzinli: ${allow}.`,
-      { Allow: allow });
-  }
-  throw bulunamadi(`API adresi bulunamadı: ${yontem} ${yol}`);
-}
 
 async function apiIsle(db, req, res, url) {
   // Sondaki "/" farkı sorun olmasın: /api/yollar/ == /api/yollar
   const yol = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
-  const { rota, parametreler } = rotaBul(req.method, yol);
+  const { rota, parametreler } = rotaBul(ROTALAR, req.method, yol);
   const veri = await rota.isleyici({ db, req, parametreler, sorgu: url.searchParams });
+  // CSV gibi JSON olmayan cevaplar olduğu gibi gönderilir
+  if (veri instanceof HamCevap) return veri.gonder(res);
   jsonGonder(res, 200, veri);
 }
 
 // =====================================================================
 // STATİK DOSYALAR (frontend/)
 // =====================================================================
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-};
-
 function metinGonder(res, kod, metin) {
   res.writeHead(kod, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end(metin);
@@ -322,7 +214,8 @@ export function sunucuOlustur(db) {
     } catch {
       return hataGonder(res, 400, 'Geçersiz URL.');
     }
-    const api = url.pathname === '/api' || url.pathname.startsWith('/api/');
+    const api = url.pathname === '/api' || url.pathname.startsWith('/api/')
+      || HAVA_TAKMA_ADI.test(url.pathname);
     try {
       // Tarayıcının CORS ön kontrolü (preflight)
       if (req.method === 'OPTIONS') {
@@ -333,7 +226,9 @@ export function sunucuOlustur(db) {
       else await statikIsle(req, res, url);
     } catch (hata) {
       if (res.headersSent) return res.end();
-      if (hata instanceof HttpHata) return hataGonder(res, hata.kod, hata.message, hata.basliklar);
+      if (hata instanceof HttpHata) {
+        return hataGonder(res, hata.kod, hata.message, hata.basliklar, hata.ayrintilar);
+      }
       console.error('Beklenmeyen hata:', hata);
       hataGonder(res, 500, 'Sunucu hatası. Lütfen tekrar deneyin.');
     }
@@ -343,9 +238,12 @@ export function sunucuOlustur(db) {
 // Doğrudan çalıştırıldıysa: DB'yi aç, boşsa içe aktar, dinlemeye başla
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const db = dbAc();
+  // Boşsa her şeyi; Modül 1'den kalma veritabanında sadece hava.json'u yükler
   const aktarilan = bossaIceAktar(db);
-  if (aktarilan) {
+  if (aktarilan?.yerlesim) {
     console.log(`İlk çalıştırma: ${aktarilan.yerlesim} yerleşim, ${aktarilan.yol} yol içe aktarıldı.`);
+  } else if (aktarilan?.hava) {
+    console.log(`Hava verisi içe aktarıldı: ${aktarilan.hava} saatlik kayıt (data/hava.json).`);
   }
   const port = Number(process.env.PORT) || 3000;
   const sunucu = sunucuOlustur(db);
