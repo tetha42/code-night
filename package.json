@@ -4,11 +4,13 @@
   "description": "Kış Kalkanı — Bitlis kış yolları karar destek sistemi",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.5" },
+  "engines": { "node": ">=24" },
   "scripts": {
     "start": "node backend/server.js",
     "import": "node backend/db.js --import",
     "reset": "node backend/db.js --import --reset",
-    "test": "node --test backend/test/"
+    "test": "node --test backend/test/*.test.js",
+    "s1": "node backend/kapatma.js data/S1_kapatma_listesi.json",
+    "s1:kuru": "node backend/kapatma.js data/S1_kapatma_listesi.json --kuru"
   }
 }
