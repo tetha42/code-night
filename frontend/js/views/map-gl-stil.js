@@ -55,26 +55,70 @@ export function renkler() {
 // Yol tipine göre çekirdek kalınlığı (px, yakınlık 10 civarında)
 const TIP_GENISLIK = { asfalt: 3.4, stabilize: 2.6, toprak: 2 };
 
+// ---------------------------------------------------------------------------
+// Aynı hattı paylaşan yollar: çizgiler üst üste binince alttaki yolun durumu görünmez.
+// Çakışan yollara farklı yana kayma (px) verilir; ikisinin rengi de yan yana okunur.
+// Değerlerin hiçbiri bir diğerinin eşiti ya da ters işaretlisi değil: yollar aynı hatta
+// ters yönde çizilse bile (kayma çizgi yönüne göredir) üst üste gelmez.
+// ---------------------------------------------------------------------------
+const KAYMA = [0, 3, -6, 9, -12];
+const ORNEK_M = 150, YAKIN_M = 40, ORTAK_EN_AZ = 8; // 8 örnek ≈ 1,2 km ortak hat
+let kaymaOnbellek = { anahtar: '', deger: {} };
+
+/** { id: [[lat, lon], ...] } → { id: kayma px }. Saf fonksiyon; sonuç girdi sırasından bağımsız. */
+export function kaymaHesapla(cizgiler) {
+  const k = Math.cos((38.5 * Math.PI) / 180);
+  const yol = Object.keys(cizgiler).sort().map((id) => {
+    const p = cizgiler[id].map(([lat, lon]) => [lon * k * 111320, lat * 111320]); // metre düzlemi
+    const ornek = []; // hat boyunca ORNEK_M aralıklı noktalar
+    for (let i = 1; i < p.length; i++) {
+      const n = Math.max(1, Math.round(Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) / ORNEK_M));
+      for (let j = 0; j < n; j++) ornek.push([p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * j) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * j) / n]);
+    }
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    return { id, p, ornek, kutu: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
+  const uzaklik = ([x, y], [ax, ay], [bx, by]) => {
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+  };
+  // a'nın örneklerinden kaçı b'nin hattına YAKIN_M'den yakın?
+  const ortak = (a, b) => a.ornek.filter((q) => b.p.some((s, i) => i && uzaklik(q, b.p[i - 1], s) < YAKIN_M)).length;
+  const ayrik = (a, b) => a.kutu[0] > b.kutu[2] + YAKIN_M || b.kutu[0] > a.kutu[2] + YAKIN_M || a.kutu[1] > b.kutu[3] + YAKIN_M || b.kutu[1] > a.kutu[3] + YAKIN_M;
+  const sonuc = {};
+  yol.forEach((a, i) => {
+    const dolu = yol.slice(0, i).filter((b) => !ayrik(a, b) && Math.max(ortak(a, b), ortak(b, a)) >= ORTAK_EN_AZ).map((b) => sonuc[b.id]);
+    sonuc[a.id] = KAYMA.find((v) => !dolu.includes(v)) ?? 0;
+  });
+  return sonuc;
+}
+
 /** Graf → GeoJSON (yol başına bir çizgi; özellikler katman ifadelerinde kullanılır) */
 export function yolGeoJson(graph) {
   const byNode = Object.fromEntries((graph?.dugumler || []).map((n) => [n.id, n]));
-  const features = [];
+  const yollar = [];
   for (const e of graph?.kenarlar || []) {
     const a = byNode[e.baslangic], b = byNode[e.bitis];
     if (!a || !b || !Number.isFinite(Number(a.lat)) || !Number.isFinite(Number(b.lat))) continue;
-    const cizgi = yolCizgisi(e, a, b);
-    features.push({
-      type: 'Feature',
-      geometry: { type: 'LineString', coordinates: cizgi.map(([lat, lon]) => [lon, lat]) },
-      properties: {
-        id: e.id,
-        durum: ['acik', 'riskli', 'kapali'].includes(e.durum) ? e.durum : 'acik',
-        tip: e.tip || 'toprak',
-        w: TIP_GENISLIK[e.tip] || TIP_GENISLIK.toprak,
-        yk: yaklasikMi(e.id, cizgi),
-      },
-    });
+    yollar.push([e, yolCizgisi(e, a, b)]);
   }
+  // Kayma yalnız geometriye bağlıdır; durum değişince yeniden hesaplanmaz
+  const anahtar = yollar.map(([e, c]) => `${e.id}:${c.length}`).join('|');
+  if (kaymaOnbellek.anahtar !== anahtar) {
+    kaymaOnbellek = { anahtar, deger: kaymaHesapla(Object.fromEntries(yollar.map(([e, c]) => [e.id, c]))) };
+  }
+  const features = yollar.map(([e, cizgi]) => ({
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: cizgi.map(([lat, lon]) => [lon, lat]) },
+    properties: {
+      id: e.id,
+      durum: ['acik', 'riskli', 'kapali'].includes(e.durum) ? e.durum : 'acik',
+      tip: e.tip || 'toprak',
+      w: TIP_GENISLIK[e.tip] || TIP_GENISLIK.toprak,
+      yk: yaklasikMi(e.id, cizgi),
+      kay: kaymaOnbellek.deger[e.id] || 0,
+    },
+  }));
   return { type: 'FeatureCollection', features };
 }
 
@@ -186,7 +230,9 @@ export const YOL_KATMAN = [
 ];
 
 function yolKatmanlari(r) {
-  const cizgi = (id, layout, paint) => ({ id, type: 'line', source: 'yollar', layout: { ...yuvarlak, ...layout }, paint });
+  // Her katman aynı yana kayar (kasa, çekirdek, seçim, dokunma alanı); yakınlaştıkça kayma da büyür
+  const kay = ['interpolate', ['linear'], ['zoom'], 8, ['*', ['get', 'kay'], 0.7], 11, ['get', 'kay'], 15, ['*', ['get', 'kay'], 1.8]];
+  const cizgi = (id, layout, paint) => ({ id, type: 'line', source: 'yollar', layout: { ...yuvarlak, ...layout }, paint: { ...paint, 'line-offset': kay } });
   return [
     // Yumuşak dış parıltı: durum renginde, bulanık, çok hafif
     cizgi('yol-parilti', {}, { 'line-color': durumRengi(r), 'line-width': gen(1, 9), 'line-blur': 8, 'line-opacity': 0.38 }),
