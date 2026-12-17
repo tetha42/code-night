@@ -4,11 +4,11 @@ Bitlis'in köy ve ilçe yollarını tanıyan bir karar destek sistemi. Yerleşim
 yolları listeler, haritada yolları durumuna göre renklendirir, yol durumunun elle
 değiştirilmesini sağlar ve her değişikliği geçmişe yazar.
 
-Bu depo **Modül 1 — Temel sistem**'i içerir.
+Bu depo **Modül 1 — Temel sistem** ile **Modül 2 — Risk motoru ve rota**'yı içerir.
 
 ## Gereksinimler
 
-- **Node.js 22.5 veya üstü** (geliştirme Node 26 ile yapıldı)
+- **Node.js 24 veya üstü** (geliştirme Node 26 ile yapıldı; CI Node 24 ve 26'da koşar)
 
 Başka hiçbir şey gerekmez: `npm install` yok, harici paket yok. Veritabanı olarak
 Node'un yerleşik `node:sqlite` modülü kullanılır.
@@ -30,7 +30,7 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 | Komut | Ne yapar |
 | --- | --- |
 | `npm start` | Sunucuyu başlatır (arayüz + API), port 3000 |
-| `npm test` | API testlerini çalıştırır (27 test) |
+| `npm test` | Tüm testleri çalıştırır (117 test: API, risk, rota, kapatma) |
 | `npm run import` | JSON dosyalarını yeniden içe aktarır; elle değiştirilen durumları ezmez |
 | `npm run reset` | Veritabanını siler ve temiz veriyle yeniden kurar (geçmiş dahil) |
 
