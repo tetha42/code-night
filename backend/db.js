@@ -340,7 +340,7 @@ export function yolGecmisi(db, id) {
 export function tumGecmis(db, { kim, yol, limit } = {}) {
   const kosullar = [];
   const degerler = [];
-  if (kim) { kosullar.push("g.kim LIKE '%' || ? || '%'"); degerler.push(kim); }
+  if (kim) { kosullar.push("g.kim LIKE '%' || ? || '%' ESCAPE '\\'"); degerler.push(kim.replace(/[\\%_]/g, '\\$&')); } // % ve _ harf sayılır
   if (yol) { kosullar.push('g.yol_id = ?'); degerler.push(yol); }
   const where = kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : '';
   const sinir = limit ? 'LIMIT ?' : '';

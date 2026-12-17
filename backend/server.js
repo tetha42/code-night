@@ -24,6 +24,7 @@ import {
   govdeOku, jsonCoz, sorguDegeri, listedeOlmali, zorunluMetin, kalipDerle, rotaBul, MIME,
 } from './http-ortak.js';
 import * as m2 from './rotalar-m2.js';
+import { ilceEsle } from './risk.js';
 import { kapatmaIceAktarIsleyici, izoleKoyAnalizi } from './kapatma.js';
 
 // Testler ve M2 modülü hata sınıfını buradan da alabilsin (eski içe aktarmalar bozulmasın)
@@ -53,7 +54,8 @@ function yerlesimlerListe({ db, sorgu }) {
   const tur = listedeOlmali(sorguDegeri(sorgu, 'tur'), TURLER, 'tur');
   const sirala = listedeOlmali(sorguDegeri(sorgu, 'sirala'), SIRALAMALAR, 'sirala');
   const yon = listedeOlmali(sorguDegeri(sorgu, 'yon'), YONLER, 'yon') ?? 'asc';
-  const ilce = sorguDegeri(sorgu, 'ilce');
+  const ham = sorguDegeri(sorgu, 'ilce');
+  const ilce = ilceEsle(ham, meta(db).ilceler) ?? ham; // "guroymak" → "Güroymak" (/api/hava ile aynı esneklik)
   return yerlesimListele(db, { ilce, tur, sirala, yon });
 }
 
@@ -68,7 +70,8 @@ function yerlesimDetayi({ db, parametreler }) {
 function yollarListe({ db, sorgu }) {
   const durum = listedeOlmali(sorguDegeri(sorgu, 'durum'), DURUMLAR, 'durum');
   const tip = listedeOlmali(sorguDegeri(sorgu, 'tip'), TIPLER, 'tip');
-  const hava_bolgesi = sorguDegeri(sorgu, 'hava_bolgesi');
+  const ham = sorguDegeri(sorgu, 'hava_bolgesi');
+  const hava_bolgesi = ilceEsle(ham, meta(db).hava_bolgeleri) ?? ham;
   return yolListele(db, { durum, tip, hava_bolgesi });
 }
 

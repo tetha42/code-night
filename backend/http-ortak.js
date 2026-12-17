@@ -75,16 +75,17 @@ export function govdeOku(req) {
   return new Promise((coz, reddet) => {
     const parcalar = [];
     let boyut = 0;
+    // Sınır aşılınca gövdenin kalanı saklanmadan okunur ve 413 sonda verilir: bağlantı hemen
+    // kesilirse istemci cevabı göremez (ECONNRESET). Aşırı büyük gövdede (16 MB) bağlantı kesilir.
     req.on('data', (parca) => {
       boyut += parca.length;
-      if (boyut > GOVDE_SINIRI) {
-        reddet(new HttpHata(413, 'İstek gövdesi çok büyük (en fazla 1 MB).'));
-        req.destroy();
-        return;
-      }
-      parcalar.push(parca);
+      if (boyut <= GOVDE_SINIRI) parcalar.push(parca);
+      else if (boyut > 16 * GOVDE_SINIRI) req.destroy(new HttpHata(413, 'İstek gövdesi çok büyük (en fazla 1 MB).'));
+      else parcalar.length = 0;
     });
-    req.on('end', () => coz(Buffer.concat(parcalar).toString('utf8')));
+    req.on('end', () => (boyut > GOVDE_SINIRI
+      ? reddet(new HttpHata(413, 'İstek gövdesi çok büyük (en fazla 1 MB).'))
+      : coz(Buffer.concat(parcalar).toString('utf8'))));
     req.on('error', reddet);
   });
 }

@@ -359,3 +359,28 @@ describe('Kalıcılık ve içe aktarma (ister 1.1)', () => {
     ayri.close();
   });
 });
+
+describe('Sağlamlık: uç girdiler', () => {
+  test('1 MB üstü gövde → 413 cevabı istemciye ulaşır, yol değişmez', async () => {
+    const once = (await istek('GET', '/api/yollar/Y07')).govde.durum;
+    const c = await istek('PATCH', '/api/yollar/Y07/durum', undefined, 'a'.repeat(1_100_000));
+    hataBekle(c, 413);
+    assert.equal((await istek('GET', '/api/yollar/Y07')).govde.durum, once);
+  });
+
+  test('geçmişte kim filtresi % ve _ karakterlerini joker değil harf sayar', async () => {
+    const hepsi = (await istek('GET', '/api/gecmis')).govde;
+    assert.ok(hepsi.length > 0 && hepsi.every((g) => !/[%_]/.test(g.kim)));
+    assert.deepEqual((await istek('GET', '/api/gecmis?kim=%25')).govde, []);
+    assert.deepEqual((await istek('GET', '/api/gecmis?kim=_')).govde, []);
+  });
+
+  test('ilçe filtreleri /api/hava gibi esnektir: "guroymak", "HIZAN"', async () => {
+    const tam = (await istek('GET', `/api/yerlesimler?ilce=${encodeURIComponent('Güroymak')}`)).govde;
+    assert.ok(tam.length > 0);
+    assert.deepEqual((await istek('GET', '/api/yerlesimler?ilce=guroymak')).govde, tam);
+    const yollar = (await istek('GET', '/api/yollar?hava_bolgesi=HIZAN')).govde;
+    assert.ok(yollar.length > 0 && yollar.every((y) => y.hava_bolgesi === 'Hizan'));
+    assert.deepEqual((await istek('GET', '/api/yerlesimler?ilce=Yok')).govde, []);
+  });
+});
