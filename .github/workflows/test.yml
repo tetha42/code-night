@@ -37,7 +37,7 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: Sözdizimi kontrolü (node --check)
-        run: for f in backend/*.js backend/test/*.js; do node --check "$f"; done
+        run: for f in backend/*.js backend/test/*.js frontend/js/*.js frontend/js/views/*.js tools/*.mjs; do node --check "$f"; done
 
       - name: Testler
         run: npm test

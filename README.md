@@ -30,7 +30,7 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 | Komut | Ne yapar |
 | --- | --- |
 | `npm start` | Sunucuyu başlatır (arayüz + API), port 3000 |
-| `npm test` | Tüm testleri çalıştırır (117 test: API, risk, rota, kapatma) |
+| `npm test` | Tüm testleri çalıştırır (143 test: API, risk, rota, kapatma, harita) |
 | `npm run import` | JSON dosyalarını yeniden içe aktarır; elle değiştirilen durumları ezmez |
 | `npm run reset` | Veritabanını siler ve temiz veriyle yeniden kurar (geçmiş dahil) |
 
@@ -97,7 +97,7 @@ Harita renkleri: **yeşil** = açık, **turuncu** = riskli, **kırmızı** = kap
 | 2.2 | `GET /api/risk?saat=07` — kurallar `backend/risk.js` içinde saf fonksiyonlardır |
 | 2.3 | `GET /api/rota?kaynak=K06&arac=4x4&saat=07` — Dijkstra, `backend/graf.js` |
 | 2.4 | Arayüz → **Harita** → alttaki saat şeridi: "Saatlik risk" kipinde yollar seçilen saate göre renklenir |
-| 2.5 | `npm test` — 117 test; risk ve rota birim testleri `backend/test/risk-rota.test.js` |
+| 2.5 | `npm test` — 143 test; risk ve rota birim testleri `backend/test/risk-rota.test.js`, harita ve tarayıcı↔sunucu eşliği `backend/test/harita.test.js` |
 | 2.6 | `main` + `dev` + `feature/*` dalları, Pull Request ile birleştirme |
 | 2.7 | `.github/workflows/test.yml` — her push ve Pull Request'te `npm test` |
 
