@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------
 // Bağımlılık yok: node:http + node:sqlite.
 //   /api/...  → REST API (JSON, UTF-8)
+//   /ic/...   → Modül 3: ajanın anahtarlı iç uçları (ic.js), /health
 //   /...      → frontend/ klasöründeki statik dosyalar
 // Çalıştırma:  node backend/server.js   (PORT=3000, DB_PATH=backend/data/kiskalkani.db)
 //
@@ -26,6 +27,9 @@ import {
 import * as m2 from './rotalar-m2.js';
 import { ilceEsle } from './risk.js';
 import { kapatmaIceAktarIsleyici, izoleKoyAnalizi } from './kapatma.js';
+import {
+  IC_ROTALAR, icAyarlari, icYoluMu, servisYoluMu, anahtarDogrula, istekLogla,
+} from './ic.js';
 
 // Testler ve M2 modülü hata sınıfını buradan da alabilsin (eski içe aktarmalar bozulmasın)
 export { HttpHata };
@@ -154,13 +158,19 @@ const ROTALAR = [
     isleyici: (b) => m2.yerlesimlerCsv(b, yerlesimlerListe(b)),
   },
   { yontem: 'GET', yol: '/api/gecmis.csv', isleyici: m2.gecmisCsv },
+
+  // --- Modül 3: /health, anahtarlı /ic/* uçları ve /api/ajan/* vekili (ic.js) ---
+  ...IC_ROTALAR,
 ].map((rota) => ({ ...rota, ...kalipDerle(rota.yol) }));
 
-async function apiIsle(db, req, res, url) {
+async function apiIsle(db, req, res, url, ayar) {
   // Sondaki "/" farkı sorun olmasın: /api/yollar/ == /api/yollar
   const yol = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
+  if (icYoluMu(yol) || yol.startsWith('/api/ajan/')) istekLogla(req, res, yol, ayar);
+  // İç uçlarda anahtar, 404/405'ten ÖNCE: anahtarsız istek hangi adresin var olduğunu da öğrenemez
+  if (icYoluMu(yol)) anahtarDogrula(req, ayar);
   const { rota, parametreler } = rotaBul(ROTALAR, req.method, yol);
-  const veri = await rota.isleyici({ db, req, parametreler, sorgu: url.searchParams });
+  const veri = await rota.isleyici({ db, req, parametreler, sorgu: url.searchParams, ayar });
   // CSV gibi JSON olmayan cevaplar olduğu gibi gönderilir
   if (veri instanceof HamCevap) return veri.gonder(res);
   jsonGonder(res, 200, veri);
@@ -208,8 +218,11 @@ async function statikIsle(req, res, url) {
 // SUNUCU
 // =====================================================================
 
-// Testlerin de kullanabilmesi için sunucu bir fonksiyonla kurulur
-export function sunucuOlustur(db) {
+// Testlerin de kullanabilmesi için sunucu bir fonksiyonla kurulur.
+// secenekler (Modül 3, hepsi isteğe bağlı; yoksa ortam değişkenleri):
+//   { servisAnahtari, ajanUrl, havaArizasi, ajanZamanAsimiMs, log }
+export function sunucuOlustur(db, secenekler = {}) {
+  const ayar = icAyarlari(secenekler); // arıza bayrağı dahil: bu sunucuya özel
   return createServer(async (req, res) => {
     let url;
     try {
@@ -218,14 +231,14 @@ export function sunucuOlustur(db) {
       return hataGonder(res, 400, 'Geçersiz URL.');
     }
     const api = url.pathname === '/api' || url.pathname.startsWith('/api/')
-      || HAVA_TAKMA_ADI.test(url.pathname);
+      || HAVA_TAKMA_ADI.test(url.pathname) || servisYoluMu(url.pathname);
     try {
       // Tarayıcının CORS ön kontrolü (preflight)
       if (req.method === 'OPTIONS') {
         res.writeHead(204, CORS);
         return res.end();
       }
-      if (api) await apiIsle(db, req, res, url);
+      if (api) await apiIsle(db, req, res, url, ayar);
       else await statikIsle(req, res, url);
     } catch (hata) {
       if (res.headersSent) return res.end();
@@ -249,9 +262,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`Hava verisi içe aktarıldı: ${aktarilan.hava} saatlik kayıt (data/hava.json).`);
   }
   const port = Number(process.env.PORT) || 3000;
-  const sunucu = sunucuOlustur(db);
+  const ayar = icAyarlari();
+  if (ayar.varsayilanAnahtar) {
+    console.warn('UYARI: SERVIS_ANAHTARI tanımlı değil; geliştirme anahtarı kullanılıyor (üretimde değiştirin).');
+  }
+  if (ayar.ariza.hava) console.warn('UYARI: HAVA_ARIZA=1 → hava kaynağı arızalı başlatıldı (benzetim).');
+  const sunucu = sunucuOlustur(db, { log: true });
   sunucu.listen(port, () => {
-    console.log(`Kış Kalkanı çalışıyor → http://localhost:${port}  (API: /api)`);
+    console.log(`Kış Kalkanı çalışıyor → http://localhost:${port}  (API: /api, iç uçlar: /ic, ajan: ${ayar.ajanUrl})`);
   });
   // Ctrl+C ile düzgün kapanış: bağlantıları ve veritabanını kapat
   const kapat = () => {

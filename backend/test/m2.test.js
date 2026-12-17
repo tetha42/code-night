@@ -7,6 +7,7 @@
 // Testler SIRAYLA çalışır: durum değiştiren testler en sondadır.
 // =====================================================================
 import { test, before, after, describe } from 'node:test';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -317,5 +318,61 @@ describe('Durum değiştirince risk ve rota anında değişir (en sonda)', () =>
     assert.equal(gecmisSayisi(), once + 2);
     const geri = await istek('POST', yol, { filtre: { yollar: ['Y09', 'Y11'] }, durum: 'acik', ...neden });
     assert.equal(geri.govde.degisen_sayisi, 2);
+  });
+});
+
+// Bağımsız denetimde bulunan açıklar (Modül 3 iç uçları ve vekili dahil): gerileme testleri
+describe('Sağlamlık: denetim bulguları', () => {
+  const ANAHTAR = { 'Content-Type': 'application/json', 'X-Servis-Anahtari': 'kis-kalkani-gelistirme-anahtari' };
+  const ic = async (yol, govde, basliklar = ANAHTAR) => {
+    const c = await fetch(taban + yol, { method: 'POST', headers: basliklar, body: JSON.stringify(govde) });
+    return { durum: c.status, govde: await c.json() };
+  };
+
+  test('nesne prototipindeki adlar araç sayılmaz: 500 değil 400', async () => {
+    for (const arac of ['__proto__', 'constructor', 'toString']) {
+      hataBekle(await istek('GET', `/api/rota?kaynak=K06&saat=10&arac=${arac}`), 400);
+      hataBekle(await ic('/ic/rota', { kaynak: 'K06', saat: 10, arac }), 400);
+    }
+  });
+
+  test('gövdedeki hava: fiziksel olmayan değer 400; eşleşen kayıt yoksa hava_kullanildi false', async () => {
+    const kayit = { ilce: 'Mutki', kar_cm: 10, ruzgar_kmh: 10, sicaklik_c: -2 };
+    for (const bozuk of [{ kar_cm: -1 }, { ruzgar_kmh: -5 }, { sicaklik_c: 99 }, { sicaklik_c: -61 }]) {
+      hataBekle(await ic('/ic/risk', { saat: 10, hava: [{ ...kayit, ...bozuk }] }), 400);
+    }
+    const baskaSaat = await ic('/ic/risk', { saat: 10, hava: [{ ...kayit, saat: 9 }] });
+    assert.equal(baskaSaat.durum, 200);
+    assert.equal(baskaSaat.govde.hava_kullanildi, false); // saat 9 kaydı saat 10 hesabına katılmaz
+    assert.equal((await ic('/ic/risk', { saat: 10, hava: [] })).govde.hava_kullanildi, false);
+    assert.equal((await ic('/ic/risk', { saat: 10, hava: [kayit] })).govde.hava_kullanildi, true);
+  });
+
+  test('hava kesintisi düğmesi yalnız JSON içerik türüyle çalışır (başka siteden basit istek açamaz)', async () => {
+    const duz = await ic('/api/ajan/ariza', { hava: true }, { 'Content-Type': 'text/plain' });
+    hataBekle(duz, 415);
+    assert.equal((await al('/api/ajan/ariza')).hava, false);
+  });
+
+  test('vekil, ajanın yönlendirmesini izlemez ve dev cevabı geçirmez (anahtar başka adrese gitmez)', async () => {
+    let hedefeGelen = 0;
+    const kotuAjan = createServer((req, res) => {
+      if (req.url === '/hedef') { hedefeGelen += 1; res.end('{}'); return; }
+      if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ x: 'a'.repeat(3 * 1024 * 1024) })); return; }
+      res.writeHead(302, { Location: '/hedef' }); res.end();
+    });
+    await new Promise((coz) => kotuAjan.listen(0, '127.0.0.1', coz));
+    const ikinci = sunucuOlustur(db, { ajanUrl: `http://127.0.0.1:${kotuAjan.address().port}` });
+    await new Promise((coz) => ikinci.listen(0, '127.0.0.1', coz));
+    try {
+      const kok = `http://127.0.0.1:${ikinci.address().port}`;
+      const sor = await fetch(kok + '/api/ajan/sor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"soru":"x"}' });
+      assert.equal(sor.status, 502);
+      assert.equal(hedefeGelen, 0);
+      assert.equal((await fetch(kok + '/api/ajan/durum')).status, 502);
+    } finally {
+      await new Promise((coz) => ikinci.close(coz));
+      await new Promise((coz) => kotuAjan.close(coz));
+    }
   });
 });

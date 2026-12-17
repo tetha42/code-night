@@ -45,7 +45,8 @@ const ARAC_ESANLAMLI = { standart: 'standart', '4x4': '4x4', ambulans: '4x4' };
 // Girdi → 'standart' | '4x4' | null (bilinmiyorsa)
 export function aracCoz(girdi) {
   if (typeof girdi !== 'string') return null;
-  return ARAC_ESANLAMLI[girdi.trim().toLocaleLowerCase('tr')] ?? null;
+  const k = girdi.trim().toLocaleLowerCase('tr'); // hasOwn: "__proto__", "constructor" araç sayılmasın
+  return Object.hasOwn(ARAC_ESANLAMLI, k) ? ARAC_ESANLAMLI[k] : null;
 }
 
 // Bu araç bu durumdaki yolu kullanabilir mi?

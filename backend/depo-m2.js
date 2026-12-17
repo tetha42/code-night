@@ -81,8 +81,9 @@ function riskKaydi(yol, hava) {
 }
 
 // Tüm yollar (ya da filtreli) bu saatte: [{ ...yol, skor, bilesenler, durum, ... }]
-export function saatlikRisk(db, saat, filtre = {}) {
-  const hava = saatlikHava(db, saat);
+// `hava` verilirse (Map: ilçe anahtarı → kayıt) veritabanı yerine o kullanılır:
+// Modül 3 ajanı havayı kendisi getirip gövdede yollar (boş Map = hava etkisi yok).
+export function saatlikRisk(db, saat, filtre = {}, hava = saatlikHava(db, saat)) {
   return yolListele(db, filtre)
     .map((yol) => riskKaydi(yol, hava.get(ilceAnahtari(yol.hava_bolgesi)) ?? null));
 }
@@ -106,14 +107,17 @@ export function riskCevabi(db, saat) {
 // =====================================================================
 
 // Rota için ortak girdi: yerleşimler, hastaneler ve o saatteki etkin yol durumları
-export function rotaGirdisi(db, saat) {
+// (`hava` isteğe bağlı: saatlikRisk ile aynı anlam; `risk` = yolların tam risk kaydı)
+export function rotaGirdisi(db, saat, hava) {
   const yerlesimler = yerlesimListele(db);
+  const risk = saatlikRisk(db, saat, {}, hava);
   return {
+    risk,
     yerlesimMap: new Map(yerlesimler.map((y) => [y.id, y])),
     hastaneler: yerlesimler.filter(hastaneli).map((y) => y.id).sort(),
     koyler: yerlesimler.filter((y) => y.tur === 'koy').map((y) => y.id).sort(),
     // graf.js sadece bu alanları bilir; durum = ETKİN durum
-    yollar: saatlikRisk(db, saat).map((y) => ({
+    yollar: risk.map((y) => ({
       id: y.id, baslangic: y.baslangic, bitis: y.bitis, uzunluk_km: y.uzunluk_km, durum: y.durum,
     })),
   };

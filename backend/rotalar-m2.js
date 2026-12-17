@@ -112,8 +112,9 @@ export function yolRiskDetay({ db, parametreler, sorgu }) {
 const kisaYerlesim = (y) => ({ id: y.id, ad: y.ad, ilce: y.ilce, tur: y.tur });
 
 // graf.enYakinHastane sonucunu API biçimine çevirir.
-//   g = depo.rotaGirdisi(db, saat): hastaneler + o saatteki etkin yol durumları
-function rotaCevabi(g, kaynakId, arac, saat) {
+//   g = depo.rotaGirdisi(db, saat[, hava]): hastaneler + o saatteki etkin yol durumları
+// Modül 3'teki POST /ic/rota da aynı kurucuyu kullanır (iki cevap birebir aynı biçimde).
+export function rotaCevabi(g, kaynakId, arac, saat) {
   const r = enYakinHastane({ kaynak: kaynakId, arac, yollar: g.yollar, hastaneler: g.hastaneler });
   const yer = (id) => g.yerlesimMap.get(id);
   const temel = { kaynak: kisaYerlesim(yer(kaynakId)), arac, ...depo.saatBilgisi(saat) };
