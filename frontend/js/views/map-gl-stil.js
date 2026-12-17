@@ -58,11 +58,12 @@ const TIP_GENISLIK = { asfalt: 3.4, stabilize: 2.6, toprak: 2 };
 // ---------------------------------------------------------------------------
 // Aynı hattı paylaşan yollar: çizgiler üst üste binince alttaki yolun durumu görünmez.
 // Çakışan yollara farklı yana kayma (px) verilir; ikisinin rengi de yan yana okunur.
-// Değerlerin hiçbiri bir diğerinin eşiti ya da ters işaretlisi değil: yollar aynı hatta
-// ters yönde çizilse bile (kayma çizgi yönüne göredir) üst üste gelmez.
+// Kayma çizgi yönüne göredir: ortak hatta ters yönde çizilen iki yolda ekrandaki aralık
+// |a + b|, aynı yönde |a − b| olur. Atama bu aralığı her çift için en az ARALIK px tutar.
 // ---------------------------------------------------------------------------
-const KAYMA = [0, 3, -6, 9, -12];
-const ORNEK_M = 150, YAKIN_M = 40, ORTAK_EN_AZ = 8; // 8 örnek ≈ 1,2 km ortak hat
+const ARALIK = 5; // yan yana iki çizginin merkezleri arası (px, yakınlık 11)
+const ADAY = [0, ARALIK, -ARALIK, 2 * ARALIK, -2 * ARALIK, 3 * ARALIK, -3 * ARALIK];
+const ORNEK_M = 150, YAKIN_M = 40, ORTAK_EN_AZ = 2; // 2 örnek ≈ 300 m ortak hat
 let kaymaOnbellek = { anahtar: '', deger: {} };
 
 /** { id: [[lat, lon], ...] } → { id: kayma px }. Saf fonksiyon; sonuç girdi sırasından bağımsız. */
@@ -70,10 +71,12 @@ export function kaymaHesapla(cizgiler) {
   const k = Math.cos((38.5 * Math.PI) / 180);
   const yol = Object.keys(cizgiler).sort().map((id) => {
     const p = cizgiler[id].map(([lat, lon]) => [lon * k * 111320, lat * 111320]); // metre düzlemi
-    const ornek = []; // hat boyunca ORNEK_M aralıklı noktalar
+    const ornek = []; // hat boyunca eşit aralıklı (ORNEK_M) noktalar: [x, y, yön x, yön y]
+    let kalan = 0; // bir sonraki örneğe kalan mesafe
     for (let i = 1; i < p.length; i++) {
-      const n = Math.max(1, Math.round(Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) / ORNEK_M));
-      for (let j = 0; j < n; j++) ornek.push([p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * j) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * j) / n]);
+      const dx = p[i][0] - p[i - 1][0], dy = p[i][1] - p[i - 1][1], boy = Math.hypot(dx, dy);
+      for (; kalan <= boy; kalan += ORNEK_M) ornek.push([p[i - 1][0] + (dx * kalan) / boy, p[i - 1][1] + (dy * kalan) / boy, dx, dy]);
+      kalan -= boy;
     }
     const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
     return { id, p, ornek, kutu: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
@@ -82,13 +85,27 @@ export function kaymaHesapla(cizgiler) {
     const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x - ax - dx * t, y - ay - dy * t);
   };
-  // a'nın örneklerinden kaçı b'nin hattına YAKIN_M'den yakın?
-  const ortak = (a, b) => a.ornek.filter((q) => b.p.some((s, i) => i && uzaklik(q, b.p[i - 1], s) < YAKIN_M)).length;
+  // a'nın örneklerinden kaçı b'nin hattına YAKIN_M'den yakın → [sayı, yön oyu (+ aynı, − ters)]
+  const ortak = (a, b) => {
+    let n = 0, yon = 0;
+    for (const q of a.ornek) {
+      const i = b.p.findIndex((s, j) => j && uzaklik(q, b.p[j - 1], s) < YAKIN_M);
+      if (i < 1) continue;
+      n++;
+      yon += Math.sign(q[2] * (b.p[i][0] - b.p[i - 1][0]) + q[3] * (b.p[i][1] - b.p[i - 1][1]));
+    }
+    return [n, yon];
+  };
   const ayrik = (a, b) => a.kutu[0] > b.kutu[2] + YAKIN_M || b.kutu[0] > a.kutu[2] + YAKIN_M || a.kutu[1] > b.kutu[3] + YAKIN_M || b.kutu[1] > a.kutu[3] + YAKIN_M;
   const sonuc = {};
   yol.forEach((a, i) => {
-    const dolu = yol.slice(0, i).filter((b) => !ayrik(a, b) && Math.max(ortak(a, b), ortak(b, a)) >= ORTAK_EN_AZ).map((b) => sonuc[b.id]);
-    sonuc[a.id] = KAYMA.find((v) => !dolu.includes(v)) ?? 0;
+    const komsu = []; // [komşunun kayması, ters yönde mi]
+    for (const b of yol.slice(0, i)) {
+      if (ayrik(a, b)) continue;
+      const [n1, y1] = ortak(a, b), [n2, y2] = ortak(b, a);
+      if (Math.max(n1, n2) >= ORTAK_EN_AZ) komsu.push([sonuc[b.id], y1 + y2 < 0]);
+    }
+    sonuc[a.id] = ADAY.find((v) => komsu.every(([o, ters]) => Math.abs(ters ? v + o : v - o) >= ARALIK)) ?? 0;
   });
   return sonuc;
 }
@@ -231,7 +248,7 @@ export const YOL_KATMAN = [
 
 function yolKatmanlari(r) {
   // Her katman aynı yana kayar (kasa, çekirdek, seçim, dokunma alanı); yakınlaştıkça kayma da büyür
-  const kay = ['interpolate', ['linear'], ['zoom'], 8, ['*', ['get', 'kay'], 0.7], 11, ['get', 'kay'], 15, ['*', ['get', 'kay'], 1.8]];
+  const kay = ['interpolate', ['linear'], ['zoom'], 8, ['*', ['get', 'kay'], 0.7], 11, ['get', 'kay'], 15, ['*', ['get', 'kay'], 1.5]];
   const cizgi = (id, layout, paint) => ({ id, type: 'line', source: 'yollar', layout: { ...yuvarlak, ...layout }, paint: { ...paint, 'line-offset': kay } });
   return [
     // Yumuşak dış parıltı: durum renginde, bulanık, çok hafif
