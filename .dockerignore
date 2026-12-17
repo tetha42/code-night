@@ -2,3 +2,5 @@ node_modules
 .git
 backend/data/*.db*
 docs
+ajan/veri
+.env

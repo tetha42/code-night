@@ -9,7 +9,8 @@
     "start": "node backend/server.js",
     "import": "node backend/db.js --import",
     "reset": "node backend/db.js --import --reset",
-    "test": "node --test backend/test/*.test.js",
+    "test": "node --test backend/test/*.test.js ajan/test/*.test.js",
+    "start:ajan": "node ajan/server.js",
     "s1": "node backend/kapatma.js data/S1_kapatma_listesi.json",
     "s1:kuru": "node backend/kapatma.js data/S1_kapatma_listesi.json --kuru"
   }

@@ -30,19 +30,23 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 | Komut | Ne yapar |
 | --- | --- |
 | `npm start` | Sunucuyu başlatır (arayüz + API), port 3000 |
-| `npm test` | Tüm testleri çalıştırır (143 test: API, risk, rota, kapatma, harita) |
+| `npm test` | Tüm testleri çalıştırır (337 test: API, risk, rota, kapatma, harita, iç uçlar, ajan) |
+| `npm run start:ajan` | Ajan servisini başlatır, port 3100 (çekirdek ayrıca `npm start` ile çalışmalı) |
 | `npm run import` | JSON dosyalarını yeniden içe aktarır; elle değiştirilen durumları ezmez |
 | `npm run reset` | Veritabanını siler ve temiz veriyle yeniden kurar (geçmiş dahil) |
 
 Farklı bir port için: `PORT=8080 npm start`. Farklı bir veritabanı dosyası için:
 `DB_PATH=/yol/dosya.db npm start`.
 
-### Docker ile (isteğe bağlı)
+### Docker ile: iki servis tek komutta
 
 ```bash
-docker build -t kiskalkani .
-docker run -p 3000:3000 kiskalkani
+docker compose up --build
 ```
+
+Çekirdek servis (arayüz + API) http://localhost:3000, ajan servisi http://localhost:3100
+adresinde açılır. Ayar gerekmez; anahtar ve portları değiştirmek için `.env.ornek` dosyasını
+`.env` adıyla kopyalayın. Ayrıntı: [Modül 3](#modül-3--karar-ajanı-ve-servisler).
 
 ## Mimari
 
@@ -97,7 +101,7 @@ Harita renkleri: **yeşil** = açık, **turuncu** = riskli, **kırmızı** = kap
 | 2.2 | `GET /api/risk?saat=07` — kurallar `backend/risk.js` içinde saf fonksiyonlardır |
 | 2.3 | `GET /api/rota?kaynak=K06&arac=4x4&saat=07` — Dijkstra, `backend/graf.js` |
 | 2.4 | Arayüz → **Harita** → alttaki saat şeridi: "Saatlik risk" kipinde yollar seçilen saate göre renklenir |
-| 2.5 | `npm test` — 143 test; risk ve rota birim testleri `backend/test/risk-rota.test.js`, harita ve tarayıcı↔sunucu eşliği `backend/test/harita.test.js` |
+| 2.5 | `npm test` — 337 test; risk ve rota birim testleri `backend/test/risk-rota.test.js`, harita ve tarayıcı↔sunucu eşliği `backend/test/harita.test.js` |
 | 2.6 | `main` + `dev` + `feature/*` dalları, Pull Request ile birleştirme |
 | 2.7 | `.github/workflows/test.yml` — her push ve Pull Request'te `npm test` |
 
@@ -107,6 +111,68 @@ rüzgâr (40/60 km/s: +1/+2) + rakım (1800 m ve üzeri: +1) + buzlanma (−10 �
 işaretlenen yol en az riskli sayılır. Rota maliyeti yol uzunluklarının toplamıdır; riskli
 yolun uzunluğu 1,5 ile çarpılır. Standart araç yalnızca açık, 4x4 açık ve riskli yolları kullanır.
 `data/ornek_testler.json` içindeki 5 yol ve 2 rota sonucu testlerde doğrulanır.
+
+## Modül 3 — Karar ajanı ve servisler
+
+Operatör doğal dilde sorar; ajan soruyu çözümler, çekirdek servisin risk ve rota motorunu
+araç olarak çağırır ve gerekçeli bir JSON cevap döner.
+
+```
+tarayıcı ──> ÇEKİRDEK :3000 ──(anahtarlı vekil /api/ajan/*)──> AJAN :3100
+                 ^                                               │
+                 └──────(anahtarlı araç çağrıları /ic/*)─────────┘
+```
+
+| İster | Nerede |
+| --- | --- |
+| 3.1 | İki servis: çekirdek `backend/` (veri + risk + rota) ve ajan `ajan/`. Paylaşılan anahtar `SERVIS_ANAHTARI`, başlık `X-Servis-Anahtari`; iki yönde de zorunlu (çekirdeğin `/ic/*` uçları ve ajanın `/sor`, `/adimlar` uçları anahtarsız 401 döner). `backend/ic.js`, `ajan/server.js` |
+| 3.2 | `POST /api/ajan/sor` gövde `{ "soru": "…" }` → `{ soru, cevap, rota, gerekce, hava_verisi, … }`. Çözümleyici `frontend/js/ajan/cozumle.js`, akış `ajan/akis.js`, araçlar `ajan/araclar.js` |
+| 3.3 | Rota, maliyet, skor ve durumlar yalnız motordan gelir (`/ic/rota`, `/ic/risk`). Yazılan her metin `sayiDenetimi`nden geçer: metindeki her sayı ve yol kimliği motor verisinde yoksa metin atılır, şablon kullanılır. `frontend/js/ajan/gerekce.js` |
+| 3.4 | `docker compose up --build`; `GET /health` iki serviste; ajanın her adımı tek satır JSON olarak loglanır (`docker compose logs ajan`), cevabın `adimlar` alanında ve `GET /api/ajan/adimlar` ucunda da görünür |
+| 3.5 | Ajan havayı ayrı bir araç çağrısıyla alır ve saklar (`/veri/son-hava.json`). Alınamazsa son bilinen kayıtla hesaplatır; `hava_verisi` alanı ve gerekçenin son satırı bunu söyler |
+
+Örnek:
+
+```bash
+curl -X POST http://localhost:3000/api/ajan/sor -H 'Content-Type: application/json' \
+  -d '{"soru":"Saat 10:00'"'"'da Taşlıyamaç'"'"'tan ambulans çıkarsa hangi hastaneye gider, hangi yoldan?"}'
+```
+
+```json
+{
+  "soru": "Saat 10:00'da Taşlıyamaç'tan ambulans çıkarsa hangi hastaneye gider, hangi yoldan?",
+  "cevap": "Mutki, 17 birim maliyetle ulaşılır: Taşlıyamaç'tan saat 10:00'da çıkan 4x4 araç (ambulans) Y18 → Y17 yolunu izler (17 km).",
+  "rota": ["Y18", "Y17"],
+  "gerekce": [
+    "Y18 (Taşlıyamaç–Kayalıdere, stabilize, 10 km): açık (skor 2: stabilize yol +1, kar 24 cm +1); maliyet 10.",
+    "Y17 (Kayalıdere–Mutki, asfalt, 7 km): açık (skor 1: kar 24 cm +1); maliyet 7.",
+    "Hiçbir yol kapalı ya da riskli olmasaydı da en kısa rota buydu (Y18 → Y17, 17 km)."
+  ],
+  "hava_verisi": "güncel"
+}
+```
+
+Cevapta ayrıca `niyet`, `cozumleme` (saat, kaynak, araç, yöntem, varsayımlar), `sonuc` (motorun
+ham sayıları), `adimlar` ve `izleme` alanları vardır. Rota dışında üç soru türü daha anlaşılır:
+"Y12 saat 5'te açık mı?", "Saat 7'de hangi yollar kapalı?", "Hangi köyler hastaneye ulaşamıyor?".
+
+**Hava kesintisini denemek (3.5):**
+
+```bash
+curl -X POST http://localhost:3000/api/ajan/ariza -H 'Content-Type: application/json' -d '{"hava":true}'
+# aynı soruyu yeniden sorun → "hava_verisi": "son bilinen (10:00 verisi, … önce alındı; hava servisine ulaşılamadı, HTTP 503)"
+curl -X POST http://localhost:3000/api/ajan/ariza -H 'Content-Type: application/json' -d '{"hava":false}'
+```
+
+**Yapay zeka:** `ANTHROPIC_API_KEY` verilirse soru çözümleme ve gerekçe yazımı Claude ile
+yapılır (`ajan/yapay-zeka.js`; model `AJAN_MODEL` ile seçilir). Anahtar yoksa ya da çağrı
+başarısız olursa kural tabanlı Türkçe çözümleyici ve şablon gerekçe çalışır; servis anahtarsız
+tam işlevlidir. Her iki durumda da `rota` ve bütün sayılar motordan gelir.
+
+**Ajana doğrudan gitmek:** `curl -X POST http://localhost:3100/sor -H 'X-Servis-Anahtari: kis-kalkani-gelistirme-anahtari' -H 'Content-Type: application/json' -d '{"soru":"…"}'`
+(anahtar ayarlanmadıysa varsayılan geliştirme anahtarı kullanılır; servisler açılışta bunu uyarı olarak loglar).
+
+**Docker olmadan:** bir terminalde `npm start`, diğerinde `npm run start:ajan`.
 
 ## API
 
@@ -131,6 +197,11 @@ Tüm uç noktalar `/api` altındadır ve JSON döner.
 | GET | `/api/rota/koyler?arac=4x4&saat=07` | Tüm köyler için en yakın hastane özeti |
 | POST | `/api/kapatma/ice-aktar` | S1: kapatma listesini içe aktarır, hastaneye ulaşamayan köyleri döner |
 | GET | `/api/analiz/izole-koyler` | S1: kayıtlı duruma göre hastaneye ulaşamayan köyler ve toplam nüfus |
+| GET | `/health` | Servis sağlık ucu (çekirdek ve ajan) |
+| POST | `/api/ajan/sor` | Modül 3: doğal dilde soru → ajanın JSON cevabı (çekirdek ajana anahtarla iletir) |
+| GET | `/api/ajan/durum` · `/api/ajan/adimlar` | Ajanın sağlık durumu · son adım logları |
+| GET, POST | `/api/ajan/ariza` | Hava kesintisi benzetimi: `{ "hava": true \| false }` |
+| GET, POST | `/ic/*` | Servisler arası iç uçlar (`yerlesimler`, `yollar`, `hava`, `rota`, `risk`, `koyler`, `ariza`); `X-Servis-Anahtari` zorunlu |
 
 ### Hata kodları
 
@@ -139,6 +210,7 @@ Hatalar her zaman şu biçimdedir: `{ "hata": { "kod": 404, "mesaj": "Yol buluna
 | Kod | Ne zaman |
 | --- | --- |
 | 400 | Geçersiz durum değeri, boş `kim` / `gerekce`, bozuk JSON, geçersiz filtre veya sıralama değeri, yolun zaten o durumda olması |
+| 401 | `/ic/*` uçlarında eksik ya da yanlış `X-Servis-Anahtari` |
 | 404 | Olmayan yol veya yerleşim, bilinmeyen `/api` yolu |
 | 405 | Bilinen bir yolda desteklenmeyen yöntem |
 
