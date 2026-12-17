@@ -37,6 +37,13 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 Farklı bir port için: `PORT=8080 npm start`. Farklı bir veritabanı dosyası için:
 `DB_PATH=/yol/dosya.db npm start`.
 
+### Docker ile (isteğe bağlı)
+
+```bash
+docker build -t kiskalkani .
+docker run -p 3000:3000 kiskalkani
+```
+
 ## Mimari
 
 ```
