@@ -12,7 +12,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  riskSkoru, skordanDurum, etkinDurum, yolRiski, durumSayimi, basamakPuani, RISK_KURALLARI,
+  riskSkoru, skordanDurum, etkinDurum, yolRiski, durumSayimi, basamakPuani, RISK_KURALLARI, geceMi,
+  kurallarAciklamasi,
   saatCoz, saatMetni, zamanMetni, ilceAnahtari, ilceEsle, havaKaydiCoz, havaDosyasiCoz,
 } from '../risk.js';
 import {
@@ -59,11 +60,11 @@ describe('risk.js — her etkenin eşikleri (sınırlar dahil)', () => {
     for (const [c, puan] of beklenen) assert.equal(parca('buzlanma', { sicaklik_c: c }), puan, `${c} °C`);
   });
 
-  test('puanlar TOPLANIR: en kötü durum 2+3+2+1+1 = 9', () => {
+  test('puanlar TOPLANIR: en kötü durum 2+3+2+1+1+1 = 10 (gece dahil; çamur buzlanmayla birlikte olamaz)', () => {
     const r = riskSkoru({ tip: 'toprak', en_yuksek_rakim_m: 2100 },
-      { kar_cm: 80, ruzgar_kmh: 70, sicaklik_c: -15 });
-    assert.deepEqual(r.bilesenler, { tip: 2, kar: 3, ruzgar: 2, rakim: 1, buzlanma: 1 });
-    assert.equal(r.skor, 9);
+      { kar_cm: 80, ruzgar_kmh: 70, sicaklik_c: -15 }, 3);
+    assert.deepEqual(r.bilesenler, { tip: 2, kar: 3, ruzgar: 2, rakim: 1, buzlanma: 1, gece: 1, camur: 0 });
+    assert.equal(r.skor, 10);
   });
 
   test('hava yoksa ya da alan sayı değilse o etken 0 sayılır', () => {
@@ -71,6 +72,45 @@ describe('risk.js — her etkenin eşikleri (sınırlar dahil)', () => {
     const eksik = riskSkoru(ALCAK_ASFALT, { kar_cm: null, ruzgar_kmh: '70', sicaklik_c: Number.NaN });
     assert.equal(eksik.skor, 0);
     assert.equal(basamakPuani(undefined, RISK_KURALLARI.kar_cm), 0);
+  });
+});
+
+// =====================================================================
+// S4 "Valilik kararı": gece (22:00 dahil – 06:00 hariç, rakım ≥ 1800 m) ve çamur (toprak, > 0 °C)
+describe('risk.js — S4 gece ve çamur kuralları (sınırlar)', () => {
+  const YUKSEK = { tip: 'asfalt', en_yuksek_rakim_m: 1800 };
+  test('gece: 21 → 0, 22 → +1, 23/0/5 → +1, 6 → 0; saat verilmezse ya da geçersizse 0', () => {
+    for (const [saat, puan] of [[21, 0], [22, 1], [23, 1], [0, 1], [5, 1], [6, 0], [12, 0]]) {
+      assert.equal(riskSkoru(YUKSEK, SAKIN, saat).bilesenler.gece, puan, `saat ${saat}`);
+    }
+    for (const saat of [undefined, null, 24, -1, 3.5, '03']) assert.equal(riskSkoru(YUKSEK, SAKIN, saat).bilesenler.gece, 0, `${saat}`);
+    assert.deepEqual([geceMi(22), geceMi(5), geceMi(6), geceMi(21)], [true, true, false, false]);
+  });
+
+  test('gece rakım eşiği: 1799 m → 0, 1800 m → +1; hava null iken de işler', () => {
+    assert.equal(riskSkoru({ tip: 'asfalt', en_yuksek_rakim_m: 1799 }, SAKIN, 3).bilesenler.gece, 0);
+    assert.equal(riskSkoru(YUKSEK, SAKIN, 3).bilesenler.gece, 1);
+    assert.deepEqual(riskSkoru(YUKSEK, null, 3), { skor: 2, bilesenler: { tip: 0, kar: 0, ruzgar: 0, rakim: 1, buzlanma: 0, gece: 1, camur: 0 } });
+  });
+
+  test('çamur: toprakta 0 °C → 0, 0,1 °C → +1, −1 °C → 0; toprak dışı tipte ve hava null iken 0', () => {
+    const toprak = { tip: 'toprak', en_yuksek_rakim_m: 1000 };
+    for (const [c, puan] of [[0, 0], [0.1, 1], [3, 1], [-1, 0]]) {
+      assert.equal(riskSkoru(toprak, { ...SAKIN, sicaklik_c: c }).bilesenler.camur, puan, `${c} °C`);
+    }
+    for (const tip of ['asfalt', 'stabilize']) assert.equal(riskSkoru({ tip, en_yuksek_rakim_m: 1000 }, { ...SAKIN, sicaklik_c: 5 }).bilesenler.camur, 0, tip);
+    assert.equal(riskSkoru(toprak, null).bilesenler.camur, 0);
+    assert.equal(riskSkoru(toprak, { ...SAKIN, sicaklik_c: '5' }).bilesenler.camur, 0); // sayı değil → bilinmiyor
+  });
+
+  test('gerekçe satırları ve /api/risk/kurallar yeni kuralları içerir', () => {
+    const r = yolRiski({ tip: 'toprak', en_yuksek_rakim_m: 2140, durum: 'acik' }, { kar_cm: 20, ruzgar_kmh: 12, sicaklik_c: 3 }, 23);
+    assert.deepEqual(r.gerekceler, ['toprak yol +2', 'kar 20 cm +1', 'rakım 2140 m +1',
+      'gece 22:00–06:00, rakım 2140 m +1', 'çamur 3 °C (toprak yol) +1']);
+    assert.deepEqual([r.skor, r.durum], [6, 'kapali']);
+    const k = kurallarAciklamasi();
+    assert.deepEqual([k.puanlar.gece, k.puanlar.camur], [RISK_KURALLARI.gece, RISK_KURALLARI.camur]);
+    assert.equal(k.ek_kurallar.length, 2);
   });
 });
 
@@ -113,11 +153,11 @@ describe('risk.js — durum ve manuel durum kuralları', () => {
 
   test('elle acik yol hava yüzünden kapanabilir; gerekçeler okunur', () => {
     const r = yolRiski({ tip: 'stabilize', en_yuksek_rakim_m: 1840, durum: 'acik' },
-      { kar_cm: 36, ruzgar_kmh: 48, sicaklik_c: -11 }); // Y29, saat 03:00
-    assert.equal(r.skor, 6);
+      { kar_cm: 36, ruzgar_kmh: 48, sicaklik_c: -11 }, 3); // Y29, saat 03:00 (M2: 6, S4 gece +1 → 7)
+    assert.equal(r.skor, 7);
     assert.equal(r.durum, 'kapali');
     assert.deepEqual(r.gerekceler, ['stabilize yol +1', 'kar 36 cm +2', 'rüzgâr 48 km/s +1',
-      'rakım 1840 m +1', 'buzlanma -11 °C +1']);
+      'rakım 1840 m +1', 'buzlanma -11 °C +1', 'gece 22:00–06:00, rakım 1840 m +1']);
   });
 
   test('durumSayimi: olmayan durum da 0 ile gelir', () => {
@@ -292,15 +332,19 @@ describe('ornek_testler.json (saf fonksiyonlarla)', () => {
   const hava = havaDosyasiCoz(oku('hava.json'));
   const havasi = (ilce, saat) => hava.find((h) => h.ilce === ilce && h.saat === saat);
   const etkinYollar = (saat) => yollarJson.map((y) => ({
-    ...y, durum: yolRiski(y, havasi(y.hava_bolgesi, saat)).durum,
+    ...y, durum: yolRiski(y, havasi(y.hava_bolgesi, saat), saat).durum,
   }));
+  // Dosya Modül 2 kuralıyla yazıldı; S4 gece kuralı iki örneği değiştirir (dosya değiştirilemez)
+  const S4_SAPMA = { 'Y26|01:00': [5, 'kapali'], 'Y29|03:00': [7, 'kapali'] };
 
   for (const o of ornekler.filter((x) => x.yol)) {
-    test(`${o.yol} saat ${o.saat} → skor ${o.beklenen_skor}, ${o.beklenen_durum}`, () => {
+    test(`${o.yol} saat ${o.saat} → M2 skoru ${o.beklenen_skor}, ${o.beklenen_durum}; S4 ile ${S4_SAPMA[`${o.yol}|${o.saat}`]?.join(' / ') ?? 'aynı'}`, () => {
       const y = yollarJson.find((r) => r.id === o.yol);
-      const r = yolRiski(y, havasi(y.hava_bolgesi, saatCoz(o.saat)));
-      assert.equal(r.skor, o.beklenen_skor);
-      assert.equal(r.durum, o.beklenen_durum);
+      const saat = saatCoz(o.saat);
+      const m2 = yolRiski(y, havasi(y.hava_bolgesi, saat)); // saatsiz: gece 0; bu yollarda/saatlerde çamur da 0
+      assert.deepEqual([m2.skor, m2.durum, m2.bilesenler.camur], [o.beklenen_skor, o.beklenen_durum, 0]);
+      const r = yolRiski(y, havasi(y.hava_bolgesi, saat), saat);
+      assert.deepEqual([r.skor, r.durum], S4_SAPMA[`${o.yol}|${o.saat}`] ?? [o.beklenen_skor, o.beklenen_durum]);
     });
   }
 

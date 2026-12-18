@@ -13,6 +13,13 @@
 //   Rüzgâr     40–59 km/s / 60 km/s ve üzeri           +1 / +2
 //   Rakım      yolun en yüksek noktası ≥ 1800 m        +1
 //   Buzlanma   sıcaklık −10 °C ve altı                 +1
+//   Gece (S4)  22:00–06:00 arası, en yüksek nokta ≥ 1800 m +1
+//   Çamur (S4) toprak yol ve sıcaklık 0 °C'nin üzerinde  +1
+//
+//   S4 "Valilik kararı" kuralları: gece aralığı 22:00 DAHİL, 06:00 HARİÇ
+//   (saat 22, 23, 0, 1, …, 5). Çamur için tam 0 °C sayılmaz (> 0).
+//   Gece kuralı havaya değil SORGUNUN SAATİNE bakar: saat verilmezse
+//   gece puanı 0'dır; hava yoksa (null) çamur puanı 0'dır (sıcaklık bilinmez).
 //
 //   Durum: 0–2 puan acik, 3–4 puan riskli, 5 ve üzeri kapali.
 //
@@ -37,6 +44,10 @@ export const RISK_KURALLARI = Object.freeze({
   ruzgar_kmh: [{ en_az: 60, puan: 2 }, { en_az: 40, puan: 1 }],
   rakim_m: { en_az: 1800, puan: 1 },
   sicaklik_c: { en_fazla: -10, puan: 1 },
+  // S4: [baslangic, bitis) gece aralığı (gece yarısını aşar) + rakım eşiği
+  gece: { baslangic: 22, bitis: 6, rakim_en_az: 1800, puan: 1 },
+  // S4: bu tipteki yolda sıcaklık `sicaklik_ustu` değerinden BÜYÜKSE
+  camur: { tip: 'toprak', sicaklik_ustu: 0, puan: 1 },
   // skor ≥ 5 → kapali, skor ≥ 3 → riskli, değilse acik
   durum_esikleri: { riskli: 3, kapali: 5 },
 });
@@ -63,14 +74,24 @@ export function basamakPuani(deger, basamaklar) {
   return 0;
 }
 
+// Saat gece aralığında mı? (22 dahil, 6 hariç; tam saat 0–23 değilse hayır)
+export function geceMi(saat, kural = RISK_KURALLARI) {
+  if (!Number.isInteger(saat) || saat < 0 || saat > 23) return false;
+  const { baslangic, bitis } = kural.gece;
+  return baslangic > bitis ? saat >= baslangic || saat < bitis : saat >= baslangic && saat < bitis;
+}
+
 // ---------------------------------------------------------------------
-// riskSkoru(yol, hava) → { skor, bilesenler }
+// riskSkoru(yol, hava, saat) → { skor, bilesenler }
 //   yol : { tip, en_yuksek_rakim_m }
 //   hava: { kar_cm, ruzgar_kmh, sicaklik_c } ya da null
-// Hava yoksa (null) hava parçaları 0 sayılır: sadece tip + rakım kalır.
+//   saat: sorgunun saati (0–23). Hava kaydındaki saat KULLANILMAZ: Modül 3
+//         ajanı havayı saat alanı olmadan (ya da başka saatin son bilinen
+//         kaydıyla) yollayabilir. Verilmezse gece puanı 0.
+// Hava yoksa (null) hava parçaları 0 sayılır: tip + rakım + gece kalır.
 // Bilinmeyen yol tipi programcı hatasıdır → Error.
 // ---------------------------------------------------------------------
-export function riskSkoru(yol, hava, kural = RISK_KURALLARI) {
+export function riskSkoru(yol, hava, saat = null, kural = RISK_KURALLARI) {
   if (!(yol.tip in kural.tip)) throw new Error(`Bilinmeyen yol tipi: ${yol.tip}`);
   const h = hava ?? {};
   const bilesenler = {
@@ -82,6 +103,10 @@ export function riskSkoru(yol, hava, kural = RISK_KURALLARI) {
       ? kural.rakim_m.puan : 0,
     buzlanma: sayiMi(h.sicaklik_c) && h.sicaklik_c <= kural.sicaklik_c.en_fazla
       ? kural.sicaklik_c.puan : 0,
+    gece: geceMi(saat, kural) && sayiMi(yol.en_yuksek_rakim_m) && yol.en_yuksek_rakim_m >= kural.gece.rakim_en_az
+      ? kural.gece.puan : 0,
+    camur: yol.tip === kural.camur.tip && sayiMi(h.sicaklik_c) && h.sicaklik_c > kural.camur.sicaklik_ustu
+      ? kural.camur.puan : 0,
   };
   const skor = Object.values(bilesenler).reduce((t, p) => t + p, 0);
   return { skor, bilesenler };
@@ -103,24 +128,27 @@ export function etkinDurum(manuelDurum, hesaplananDurum) {
 
 // İnsan okuyabilir gerekçeler: "toprak yol +2", "kar 42 cm +2" ...
 // Sadece puan getiren etkenler listelenir (arayüzde ipucu olarak gösterilir).
-export function gerekceler(yol, hava, bilesenler) {
+export function gerekceler(yol, hava, bilesenler, kural = RISK_KURALLARI) {
   const satirlar = [];
+  const aralik = `${saatMetni(kural.gece.baslangic)}–${saatMetni(kural.gece.bitis)}`;
   if (bilesenler.tip) satirlar.push(`${yol.tip} yol +${bilesenler.tip}`);
   if (bilesenler.kar) satirlar.push(`kar ${hava.kar_cm} cm +${bilesenler.kar}`);
   if (bilesenler.ruzgar) satirlar.push(`rüzgâr ${hava.ruzgar_kmh} km/s +${bilesenler.ruzgar}`);
   if (bilesenler.rakim) satirlar.push(`rakım ${yol.en_yuksek_rakim_m} m +${bilesenler.rakim}`);
   if (bilesenler.buzlanma) satirlar.push(`buzlanma ${hava.sicaklik_c} °C +${bilesenler.buzlanma}`);
+  if (bilesenler.gece) satirlar.push(`gece ${aralik}, rakım ${yol.en_yuksek_rakim_m} m +${bilesenler.gece}`);
+  if (bilesenler.camur) satirlar.push(`çamur ${hava.sicaklik_c} °C (toprak yol) +${bilesenler.camur}`);
   return satirlar;
 }
 
 // ---------------------------------------------------------------------
-// yolRiski(yol, hava) → bir yolun o saatteki tam risk kaydı
+// yolRiski(yol, hava, saat) → bir yolun o saatteki tam risk kaydı
 //   yol.durum = yetkilinin elle girdiği (manuel) durum
 // Dönüş: { skor, bilesenler, gerekceler, hesaplanan_durum, manuel_durum, durum }
 //   durum = etkin durum (manuel kurallar uygulanmış)
 // ---------------------------------------------------------------------
-export function yolRiski(yol, hava) {
-  const { skor, bilesenler } = riskSkoru(yol, hava);
+export function yolRiski(yol, hava, saat = null) {
+  const { skor, bilesenler } = riskSkoru(yol, hava, saat);
   const hesaplanan = skordanDurum(skor);
   return {
     skor,
@@ -244,7 +272,16 @@ export function kurallarAciklamasi(kural = RISK_KURALLARI) {
       ruzgar_kmh: kural.ruzgar_kmh,
       rakim_m: kural.rakim_m,
       sicaklik_c: kural.sicaklik_c,
+      gece: kural.gece,
+      camur: kural.camur,
     },
+    // S4 (Valilik kararı) kurallarının okunur hâli
+    ek_kurallar: [
+      `Gece: ${saatMetni(kural.gece.baslangic)}–${saatMetni(kural.gece.bitis)} arası ` +
+        `(${saatMetni(kural.gece.baslangic)} dahil, ${saatMetni(kural.gece.bitis)} hariç) en yüksek rakımı ` +
+        `${kural.gece.rakim_en_az} m ve üzeri olan yollara +${kural.gece.puan}.`,
+      `Çamur: ${kural.camur.tip} yolda sıcaklık ${kural.camur.sicaklik_ustu} °C'nin üzerindeyse +${kural.camur.puan}.`,
+    ],
     durum: {
       acik: `0–${kural.durum_esikleri.riskli - 1} puan`,
       riskli: `${kural.durum_esikleri.riskli}–${kural.durum_esikleri.kapali - 1} puan`,

@@ -184,7 +184,8 @@ const maliyetYaz = (v) => (Number.isInteger(Number(v)) ? sayi(v) : ondalik(v, 1)
 // 3) Seçili yol sayfası (saatlik risk modunda): skorun parçaları + hava
 //    e.saatRisk = { saat, skor, bilesenler, hesaplanan_durum, manuel_durum, durum, hava }
 // ---------------------------------------------------------------------------
-const PARCALAR = [['tip', 'Tip'], ['kar', 'Kar'], ['ruzgar', 'Rüzgâr'], ['rakim', 'Rakım'], ['buzlanma', 'Buzlanma']];
+const PARCALAR = [['tip', 'Tip'], ['kar', 'Kar'], ['ruzgar', 'Rüzgâr'], ['rakim', 'Rakım'], ['buzlanma', 'Buzlanma'],
+  ['gece', 'Gece'], ['camur', 'Çamur']]; // gece + çamur: S4 Valilik kararı
 
 export function riskDokumHtml(e) {
   const r = e?.saatRisk;
@@ -233,6 +234,8 @@ const KURALLAR = [
   ['Rüzgâr', '40–59 / 60+ km/s', '+1 / +2'],
   ['Rakım', 'en yüksek nokta ≥ 1800 m', '+1'],
   ['Buzlanma', 'sıcaklık ≤ −10 °C', '+1'],
+  ['Gece', '22:00–06:00 (06 hariç) ve rakım ≥ 1800 m', '+1'],
+  ['Çamur', 'toprak yol ve sıcaklık > 0 °C', '+1'],
 ];
 export function kuralTablosuHtml() {
   const satir = ([ad, kosul, puan]) => `<tr><th scope="row">${ad}</th><td>${kosul}</td><td class="hd-mono">${puan}</td></tr>`;

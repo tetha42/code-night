@@ -302,13 +302,15 @@ body:has(.map-view.is-saatli) .status-summary::before {
 .hd-risk-skor > b { font-size: 1.25rem; font-weight: 300; color: var(--h-ink); }
 .hd-risk-parca {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* 7 parça + toplam = 2 satır */
   margin: 8px 0 8px;
   border-top: 1px solid var(--h-line-soft);
   border-bottom: 1px solid var(--h-line-soft);
 }
 .hd-risk-parca > div { min-width: 0; padding: 8px 8px 8px 0; }
 .hd-risk-parca > div + div { padding-left: 10px; border-left: 1px solid var(--h-line-soft); }
+.hd-risk-parca > div:nth-child(4n + 1) { padding-left: 0; border-left: 0; }
+.hd-risk-parca > div:nth-child(n + 5) { border-top: 1px solid var(--h-line-soft); }
 .hd-risk-parca dt { font-family: var(--h-mono); font-size: 0.625rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--h-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-risk-parca dd { margin: 2px 0 0; font-size: 1.125rem; font-weight: 300; color: var(--h-ink); }
 .hd-risk-parca .is-sifir dd { color: var(--h-dim); }

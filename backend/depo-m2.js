@@ -64,7 +64,8 @@ export function saatlikHava(db, saat) {
 // =====================================================================
 
 // Tek yolun API kaydı: yol bilgisi + o saatteki hava + risk sonucu
-function riskKaydi(yol, hava) {
+// (saat motora ayrıca verilir: S4 gece kuralı havaya değil sorgunun saatine bakar)
+function riskKaydi(yol, hava, saat) {
   return {
     id: yol.id,
     baslangic: yol.baslangic,
@@ -76,7 +77,7 @@ function riskKaydi(yol, hava) {
     en_yuksek_rakim_m: yol.en_yuksek_rakim_m,
     hava_bolgesi: yol.hava_bolgesi,
     hava: hava ? { kar_cm: hava.kar_cm, ruzgar_kmh: hava.ruzgar_kmh, sicaklik_c: hava.sicaklik_c } : null,
-    ...yolRiski(yol, hava),
+    ...yolRiski(yol, hava, saat),
   };
 }
 
@@ -85,7 +86,7 @@ function riskKaydi(yol, hava) {
 // Modül 3 ajanı havayı kendisi getirip gövdede yollar (boş Map = hava etkisi yok).
 export function saatlikRisk(db, saat, filtre = {}, hava = saatlikHava(db, saat)) {
   return yolListele(db, filtre)
-    .map((yol) => riskKaydi(yol, hava.get(ilceAnahtari(yol.hava_bolgesi)) ?? null));
+    .map((yol) => riskKaydi(yol, hava.get(ilceAnahtari(yol.hava_bolgesi)) ?? null, saat));
 }
 
 // Saat bilgisi her M2 cevabında aynı biçimde

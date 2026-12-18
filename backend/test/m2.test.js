@@ -52,19 +52,21 @@ function hataBekle(cevap, kod) {
   assert.equal(cevap.govde.hata.kod, kod);
   assert.ok(cevap.govde.hata.mesaj.length > 0);
 }
-
+const ANAHTAR = { 'Content-Type': 'application/json', 'X-Servis-Anahtari': 'kis-kalkani-gelistirme-anahtari' }; // /ic/* için
 const gecmisSayisi = () => db.prepare('SELECT COUNT(*) AS n FROM durum_gecmisi').get().n;
 const bul = (liste, id) => liste.find((y) => y.id === id);
 
 // =====================================================================
 describe('Resmi örnekler: ornek_testler.json API üzerinden', () => {
+  const S4_SAPMA = { 'Y26|01:00': [5, 'kapali'], 'Y29|03:00': [7, 'kapali'] }; // dosya M2 kuralıyla; S4 gece bunları değiştirir
   for (const o of ORNEKLER.filter((x) => x.yol)) {
-    test(`${o.yol} ${o.saat} → ${o.beklenen_skor} / ${o.beklenen_durum}`, async () => {
-      const liste = await al(`/api/risk?saat=${o.saat}`);
-      assert.equal(bul(liste.yollar, o.yol).skor, o.beklenen_skor);
-      assert.equal(bul(liste.yollar, o.yol).durum, o.beklenen_durum);
+    test(`${o.yol} ${o.saat} → M2 ${o.beklenen_skor} / ${o.beklenen_durum}, S4 ${S4_SAPMA[`${o.yol}|${o.saat}`]?.join(' / ') ?? 'aynı'}`, async () => {
+      const y = bul((await al(`/api/risk?saat=${o.saat}`)).yollar, o.yol);
+      assert.equal(y.skor - y.bilesenler.gece - y.bilesenler.camur, o.beklenen_skor); // M2 kısmı aynen
+      const [skor, durum] = S4_SAPMA[`${o.yol}|${o.saat}`] ?? [o.beklenen_skor, o.beklenen_durum];
+      assert.deepEqual([y.skor, y.durum], [skor, durum]);
       const tek = await al(`/api/yollar/${o.yol}/risk?saat=${encodeURIComponent(o.saat)}`);
-      assert.deepEqual([tek.skor, tek.durum, tek.saat_metni], [o.beklenen_skor, o.beklenen_durum, o.saat]);
+      assert.deepEqual([tek.skor, tek.durum, tek.saat_metni], [skor, durum, o.saat]);
     });
   }
   for (const o of ORNEKLER.filter((x) => x.sorgu)) {
@@ -125,16 +127,16 @@ describe('2.1 GET /api/hava ve /hava', () => {
 
 // =====================================================================
 describe('2.2 GET /api/risk — 30 yolun skoru ve durumu', () => {
-  test('saat 03: 30 yol, alanlar tam, özet toplamı 30; Y29 = 6 / kapali', async () => {
+  test('saat 03: 30 yol, alanlar tam, özet toplamı 30; Y29 = 7 / kapali (S4 gece +1)', async () => {
     const r = await al('/api/risk?saat=03');
     assert.deepEqual([r.saat, r.saat_metni, r.zaman], [3, '03:00', '2027-01-15T03:00']);
     assert.equal(r.yollar.length, 30);
     assert.equal(r.ozet.acik + r.ozet.riskli + r.ozet.kapali, 30);
-    assert.deepEqual(r.ozet, { acik: 6, riskli: 10, kapali: 14 });
+    assert.deepEqual(r.ozet, { acik: 6, riskli: 9, kapali: 15 }); // S4 gece: Y26 4 → 5, riskli → kapali
     const y29 = bul(r.yollar, 'Y29');
     assert.deepEqual(y29.hava, { kar_cm: 36, ruzgar_kmh: 48, sicaklik_c: -11 });
-    assert.deepEqual(y29.bilesenler, { tip: 1, kar: 2, ruzgar: 1, rakim: 1, buzlanma: 1 });
-    assert.deepEqual([y29.skor, y29.hesaplanan_durum, y29.manuel_durum, y29.durum], [6, 'kapali', 'acik', 'kapali']);
+    assert.deepEqual(y29.bilesenler, { tip: 1, kar: 2, ruzgar: 1, rakim: 1, buzlanma: 1, gece: 1, camur: 0 });
+    assert.deepEqual([y29.skor, y29.hesaplanan_durum, y29.manuel_durum, y29.durum], [7, 'kapali', 'acik', 'kapali']);
     for (const alan of ['id', 'baslangic', 'bitis', 'tip', 'uzunluk_km', 'hava_bolgesi', 'skor',
       'bilesenler', 'gerekceler', 'hesaplanan_durum', 'manuel_durum', 'durum']) {
       assert.ok(alan in y29, alan);
@@ -150,7 +152,7 @@ describe('2.2 GET /api/risk — 30 yolun skoru ve durumu', () => {
     assert.deepEqual(ozet('Y12'), ['kapali', 'riskli', 'kapali']); // hava ne olursa olsun kapalı
     assert.deepEqual(ozet('Y16'), ['riskli', 'riskli', 'riskli']);
     assert.deepEqual(ozet('Y27'), ['riskli', 'kapali', 'kapali']); // skor 7 → riskli tabanını aşar
-    assert.equal((await al('/api/risk?saat=12')).ozet.kapali, 1); // öğlen sadece Y12
+    assert.equal((await al('/api/risk?saat=12')).ozet.kapali, 2); // öğlen Y12 (elle) + Y22 (S4 çamur, 3 °C)
   });
 
   test('hatalar: saat yok/bozuk 400; olmayan yol 404 (saat bozuk olsa bile)', async () => {
@@ -276,8 +278,29 @@ describe('İstatistik ve CSV', () => {
     assert.equal(duz[0], 'id,baslangic,baslangic_ad,bitis,bitis_ad,uzunluk_km,tip,en_yuksek_rakim_m,hava_bolgesi,durum');
     const riskli = await csv('/api/yollar.csv?saat=03');
     assert.match(riskli[0], /,durum,saat,skor,hesaplanan_durum,etkin_durum$/);
-    assert.match(riskli.find((s) => s.startsWith('Y29,')), /,acik,03:00,6,kapali,kapali$/);
+    assert.match(riskli.find((s) => s.startsWith('Y29,')), /,acik,03:00,7,kapali,kapali$/); // S4 gece +1
     hataBekle(await istek('GET', '/api/yollar.csv?saat=99'), 400);
+  });
+});
+
+// =====================================================================
+describe('S4 Valilik kararı — kabul sorguları (4x4 ambulans; /api/rota = /ic/rota)', () => {
+  const icRota = async (g) => (await fetch(`${taban}/ic/rota`, { method: 'POST', headers: ANAHTAR, body: JSON.stringify(g) })).json();
+  for (const [kaynak, saat, hedef, maliyet, yollar] of [['K15', 5, null, null, []],
+    ['K15', 6, 'GUR', 19.5, ['Y29', 'Y28']], ['K10', 1, 'AHL', 30, ['Y24', 'Y23']], ['K12', 23, 'ADC', 25, ['Y26', 'Y25']]]) {
+    test(`${kaynak} ${saat}:00 → ${hedef ?? 'ULAŞILAMAZ'} ${maliyet ?? ''}`, async () => { // + ajanın /ic/rota'sı
+      const r = await al(`/api/rota?kaynak=${kaynak}&arac=ambulans&saat=${saat}`);
+      assert.deepEqual([r.sonuc, r.hedef?.id ?? null, r.maliyet, r.yollar], [hedef ?? 'ULAŞILAMAZ', hedef, maliyet, yollar]);
+      const ic = await icRota({ kaynak, arac: '4x4', saat });
+      assert.deepEqual([ic.sonuc, ic.maliyet, ic.yollar], [r.sonuc, r.maliyet, r.yollar]);
+      const gv = [...ic.gerekce_verisi.rota_yollari, ...ic.gerekce_verisi.engeller]; // gece saatinde gece satırı var
+      assert.equal(gv.some((y) => y.gerekceler.some((s) => s.startsWith('gece 22:00–06:00'))), saat !== 6);
+    });
+  }
+  test('Y22 12:00 → skor 5, kapali (toprak +2, kar +1, rakım +1, çamur +1; gece yok)', async () => {
+    const y = await al('/api/yollar/Y22/risk?saat=12');
+    assert.deepEqual([y.skor, y.durum, y.bilesenler, y.gerekceler.at(-1)],
+      [5, 'kapali', { tip: 2, kar: 1, ruzgar: 0, rakim: 1, buzlanma: 0, gece: 0, camur: 1 }, 'çamur 3 °C (toprak yol) +1']);
   });
 });
 
@@ -323,7 +346,6 @@ describe('Durum değiştirince risk ve rota anında değişir (en sonda)', () =>
 
 // Bağımsız denetimde bulunan açıklar (Modül 3 iç uçları ve vekili dahil): gerileme testleri
 describe('Sağlamlık: denetim bulguları', () => {
-  const ANAHTAR = { 'Content-Type': 'application/json', 'X-Servis-Anahtari': 'kis-kalkani-gelistirme-anahtari' };
   const ic = async (yol, govde, basliklar = ANAHTAR) => {
     const c = await fetch(taban + yol, { method: 'POST', headers: basliklar, body: JSON.stringify(govde) });
     return { durum: c.status, govde: await c.json() };

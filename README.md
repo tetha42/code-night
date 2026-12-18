@@ -30,7 +30,7 @@ sunucu yeniden başlatılsa da durum değişiklikleri ve geçmiş yerinde kalır
 | Komut | Ne yapar |
 | --- | --- |
 | `npm start` | Sunucuyu başlatır (arayüz + API), port 3000 |
-| `npm test` | Tüm testleri çalıştırır (337 test: API, risk, rota, kapatma, harita, iç uçlar, ajan) |
+| `npm test` | Tüm testleri çalıştırır (346 test: API, risk, rota, kapatma, harita, iç uçlar, ajan) |
 | `npm run start:ajan` | Ajan servisini başlatır, port 3100 (çekirdek ayrıca `npm start` ile çalışmalı) |
 | `npm run import` | JSON dosyalarını yeniden içe aktarır; elle değiştirilen durumları ezmez |
 | `npm run reset` | Veritabanını siler ve temiz veriyle yeniden kurar (geçmiş dahil) |
@@ -101,16 +101,39 @@ Harita renkleri: **yeşil** = açık, **turuncu** = riskli, **kırmızı** = kap
 | 2.2 | `GET /api/risk?saat=07` — kurallar `backend/risk.js` içinde saf fonksiyonlardır |
 | 2.3 | `GET /api/rota?kaynak=K06&arac=4x4&saat=07` — Dijkstra, `backend/graf.js` |
 | 2.4 | Arayüz → **Harita** → alttaki saat şeridi: "Saatlik risk" kipinde yollar seçilen saate göre renklenir |
-| 2.5 | `npm test` — 337 test; risk ve rota birim testleri `backend/test/risk-rota.test.js`, harita ve tarayıcı↔sunucu eşliği `backend/test/harita.test.js` |
+| 2.5 | `npm test` — 346 test; risk ve rota birim testleri `backend/test/risk-rota.test.js`, harita ve tarayıcı↔sunucu eşliği `backend/test/harita.test.js` |
 | 2.6 | `main` + `dev` + `feature/*` dalları, Pull Request ile birleştirme |
 | 2.7 | `.github/workflows/test.yml` — her push ve Pull Request'te `npm test` |
 
 Risk puanı: yol tipi (asfalt 0, stabilize 1, toprak 2) + kar (10/30/50 cm: +1/+2/+3) +
-rüzgâr (40/60 km/s: +1/+2) + rakım (1800 m ve üzeri: +1) + buzlanma (−10 °C ve altı: +1).
+rüzgâr (40/60 km/s: +1/+2) + rakım (1800 m ve üzeri: +1) + buzlanma (−10 °C ve altı: +1) +
+**gece** (22:00–06:00 arası, 22:00 dahil 06:00 hariç, en yüksek rakımı 1800 m ve üzeri olan yol: +1) +
+**çamur** (toprak yolda sıcaklık 0 °C'nin üzerindeyse: +1).
 0–2 açık, 3–4 riskli, 5 ve üzeri kapalı. Elle kapatılan yol her zaman kapalıdır; elle riskli
 işaretlenen yol en az riskli sayılır. Rota maliyeti yol uzunluklarının toplamıdır; riskli
 yolun uzunluğu 1,5 ile çarpılır. Standart araç yalnızca açık, 4x4 açık ve riskli yolları kullanır.
-`data/ornek_testler.json` içindeki 5 yol ve 2 rota sonucu testlerde doğrulanır.
+Gece kuralı hava kaydının değil sorgunun saatine bakar (`riskSkoru(yol, hava, saat)`); hava
+verisi yoksa gece kuralı yine işler, çamur kuralı işlemez (sıcaklık bilinmez).
+`data/ornek_testler.json` içindeki 5 yol ve 2 rota sonucu testlerde doğrulanır. Dosya gece/çamur
+kurallarından önce yazıldığı için testler skorun Modül 2 kısmını dosyaya karşı denetler; gece
+kuralı iki örneği değiştirir: Y26 01:00 → 5 / kapalı (dosyada 4 / riskli), Y29 03:00 → 7 / kapalı
+(dosyada 6 / kapalı). Diğer 3 yol ve 2 rota aynen tutar.
+
+### S4 — Valilik kararı (gece ve çamur kuralları)
+
+Kurallar tek yerde: `backend/risk.js` → `RISK_KURALLARI.gece` / `RISK_KURALLARI.camur`
+(tarayıcı kopyası `frontend/js/risk-kurallari.js`; `GET /api/risk/kurallar` ikisini de döner).
+Harita saat şeridindeki puan tablosu ve seçili yolun puan dökümü Gece / Çamur satırlarını gösterir;
+ajan gerekçelerinde "gece 22:00–06:00, rakım … m +1" ve "çamur … °C (toprak yol) +1" satırları yer alır.
+Sorgu sonuçları (4x4 ambulans, en yakın hastane; `backend/test/m2.test.js` içinde kabul testi):
+
+| Sorgu | Sonuç |
+| --- | --- |
+| Bozdağ (K15), 05:00 | ULAŞILAMAZ (Y29 ve Y30 kapalı: gece +1) |
+| Bozdağ (K15), 06:00 | Güroymak — maliyet 19,5 — Y29, Y28 |
+| Kartalkaya (K10), 01:00 | Ahlat — maliyet 30 — Y24, Y23 |
+| Süphanaltı (K12), 23:00 | Adilcevaz — maliyet 25 — Y26, Y25 |
+| Y22, 12:00 | skor 5, kapalı (toprak +2, kar 20 cm +1, rakım 2140 m +1, çamur 3 °C +1) |
 
 ## Modül 3 — Karar ajanı ve servisler
 

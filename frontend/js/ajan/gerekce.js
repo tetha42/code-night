@@ -49,7 +49,7 @@ export function havaVerisiMetni(h) {
       ? ` — ${hh(h.istenen_saat)} için kayıt yoktu` : '';
     return `son bilinen (${hh(h.veri_saati)} verisi${fark}, ${yasMetni(h.alindi, h.simdi)}; ${neden})`;
   }
-  return `yok (hava hiç alınamadı; yalnız kayıtlı yol durumları, yol tipi ve rakım kullanıldı; ${neden})`;
+  return `yok (hava hiç alınamadı; yalnız kayıtlı yol durumları, yol tipi, rakım ve gece kuralı kullanıldı; ${neden})`;
 }
 
 // Gerekçeye eklenen hava satırı (güncelse satır yok)
@@ -59,8 +59,8 @@ export function havaSatiri(h) {
     return `Hava verisi alınamadı; risk ${hh(h.veri_saati)} saatinin son bilinen hava kaydıyla hesaplandı ` +
       `(${yasMetni(h.alindi, h.simdi)}). Kar/rüzgâr o andan beri değişmiş olabilir.`;
   }
-  return 'Hava verisi hiç alınamadı; risk yalnız yol tipi, rakım ve elle girilen yol durumlarıyla ' +
-    'hesaplandı — kar, rüzgâr ve buzlanma etkisi YOK sayıldı, gerçek durum daha kötü olabilir.';
+  return 'Hava verisi hiç alınamadı; risk yalnız yol tipi, rakım, gece kuralı ve elle girilen yol durumlarıyla ' +
+    'hesaplandı — kar, rüzgâr, buzlanma ve çamur etkisi YOK sayıldı, gerçek durum daha kötü olabilir.';
 }
 
 // --- Yol cümleleri ------------------------------------------------------------

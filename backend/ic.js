@@ -20,7 +20,7 @@
 // `hava` alanının üç anlamı vardır:
 //   dizi       → risk bu kayıtlarla hesaplanır (kaydı olmayan bölge: hava etkisi yok)
 //   verilmemiş → çekirdeğin kendi veritabanındaki o saatin havası
-//   null       → hava etkisi hiç katılmaz (yalnız yol tipi + rakım + elle durum)
+//   null       → hava etkisi hiç katılmaz (yalnız yol tipi + rakım + gece + elle durum)
 // "Hava arızası" bayrağı hava kaynağını bilerek bozar: /ic/hava ve havası
 // verilmemiş hesaplar 503 döner. Bayrak sunucu örneği başınadır (testler
 // paralel sunucu kurabilir); HAVA_ARIZA=1 ile açık başlar.

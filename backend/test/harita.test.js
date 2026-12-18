@@ -270,8 +270,9 @@ describe('tarayıcı kopyası ↔ sunucu eşliği (gerçek veri)', () => {
     for (const saat of saatler) {
       const t = Object.fromEntries(tarayici.saatlikRisk(YOLLAR, tarayiciIndeks, saat).map((r) => [r.id, r]));
       for (const y of YOLLAR) {
-        const s = yolRiski(y, sunucuHava.get(`${ilceAnahtari(y.hava_bolgesi)}|${saat}`) ?? null);
+        const s = yolRiski(y, sunucuHava.get(`${ilceAnahtari(y.hava_bolgesi)}|${saat}`) ?? null, saat);
         assert.equal(t[y.id].skor, s.skor, `${y.id} saat ${saat}: skor`);
+        assert.deepEqual(t[y.id].bilesenler, s.bilesenler, `${y.id} saat ${saat}: bileşenler (S4 gece/çamur dahil)`);
         assert.equal(t[y.id].durum, s.durum, `${y.id} saat ${saat}: durum`);
         assert.equal(t[y.id].hesaplanan_durum, s.hesaplanan_durum, `${y.id} saat ${saat}: hesaplanan`);
         karsilastirilan++;
@@ -285,7 +286,7 @@ describe('tarayıcı kopyası ↔ sunucu eşliği (gerçek veri)', () => {
     let karsilastirilan = 0, ulasilamaz = 0;
     for (const saat of saatler) {
       const yollar = YOLLAR.map((y) => ({
-        ...y, durum: yolRiski(y, sunucuHava.get(`${ilceAnahtari(y.hava_bolgesi)}|${saat}`) ?? null).durum,
+        ...y, durum: yolRiski(y, sunucuHava.get(`${ilceAnahtari(y.hava_bolgesi)}|${saat}`) ?? null, saat).durum,
       }));
       for (const koy of YERLESIM.koyler) {
         for (const arac of ['standart', '4x4']) {

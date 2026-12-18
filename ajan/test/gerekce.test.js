@@ -144,7 +144,7 @@ describe('hava verisi metinleri (ister 3.5)', () => {
   test('yok: hava etkisi olmadan hesaplandığı söylenir', () => {
     assert.match(havaVerisiMetni({ tur: 'yok' }), /^yok \(hava hiç alınamadı; yalnız kayıtlı yol durumları/);
     const s = cevapYaz(rotaC('K06', '4x4', 10), rotaHesapla('K06', '4x4', 10, null), { tur: 'yok' });
-    assert.match(s.gerekce.at(-1), /kar, rüzgâr ve buzlanma etkisi YOK sayıldı/);
+    assert.match(s.gerekce.at(-1), /kar, rüzgâr, buzlanma ve çamur etkisi YOK sayıldı/);
   });
 
   test('yaş metni', () => {

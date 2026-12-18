@@ -57,7 +57,7 @@ export function riskler(saat, govdeHavasi) {
     const { baslangic, bitis, baslangic_ad: ba, bitis_ad: bi, uzunluk_km, tip, en_yuksek_rakim_m, hava_bolgesi } = y;
     return {
       id: y.id, baslangic, bitis, baslangic_ad: ba, bitis_ad: bi, uzunluk_km, tip, en_yuksek_rakim_m, hava_bolgesi,
-      hava, ...yolRiski(y, hava),
+      hava, ...yolRiski(y, hava, saat),
     };
   });
 }

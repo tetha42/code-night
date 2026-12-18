@@ -229,15 +229,15 @@ describe('3.2/3.3 POST /ic/rota — hava kipleri', () => {
     assert.deepEqual(r.gerekce_verisi.engeller.map((e) => [e.id, e.neden, e.kullanilabilir]), [['Y18', 'ideal_rotada', true]]);
   });
 
-  test('hava null → hava etkisi yok: yalnız tip + rakım, hava_kullanildi false', async () => {
+  test('hava null → hava etkisi yok: yalnız tip + rakım (+ S4 gece), hava_kullanildi false', async () => {
     const r = await rota({ kaynak: 'K06', arac: '4x4', saat: 10, hava: null });
     assert.deepEqual([r.hedef.id, r.maliyet], ['MUT', 17]);
     assert.equal(r.gerekce_verisi.hava_kullanildi, false);
     assert.equal(r.gerekce_verisi.hava_kaynagi, 'yok');
     for (const y of r.gerekce_verisi.rota_yollari) {
       assert.equal(y.hava, null);
-      assert.deepEqual([y.bilesenler.kar, y.bilesenler.ruzgar, y.bilesenler.buzlanma], [0, 0, 0]);
-      assert.equal(y.skor, y.bilesenler.tip + y.bilesenler.rakim);
+      assert.deepEqual([y.bilesenler.kar, y.bilesenler.ruzgar, y.bilesenler.buzlanma, y.bilesenler.camur], [0, 0, 0, 0]);
+      assert.equal(y.skor, y.bilesenler.tip + y.bilesenler.rakim + y.bilesenler.gece);
     }
     // Saat 03'te hava ile ULAŞILAMAZ olan K06, havasız hesapta ulaşılabilir
     assert.equal((await rota({ kaynak: 'K06', arac: '4x4', saat: 3 })).ulasilabilir, false);
@@ -291,12 +291,12 @@ describe('/ic/risk ve /ic/koyler', () => {
     const r = await gonder('/ic/risk', { saat: '03:00' });
     assert.deepEqual([r.saat, r.saat_metni, r.zaman, r.hava_kullanildi], [3, '03:00', '2027-01-15T03:00', true]);
     assert.equal(r.yollar.length, 30);
-    assert.deepEqual(r.sayilar, { acik: 6, riskli: 10, kapali: 14 });
+    assert.deepEqual(r.sayilar, { acik: 6, riskli: 9, kapali: 15 }); // S4 gece: Y26 riskli → kapali
     assert.deepEqual(r.yollar, (await al('/api/risk?saat=03')).yollar);
     const yok = await gonder('/ic/risk', { saat: 3, hava: null });
     assert.equal(yok.hava_kullanildi, false);
     assert.equal(yok.sayilar.acik + yok.sayilar.riskli + yok.sayilar.kapali, 30);
-    assert.ok(yok.sayilar.kapali < 14);
+    assert.ok(yok.sayilar.kapali < 15);
   });
 
   test('/ic/koyler 16 köy; ulaşılamayanlar /api/rota/koyler ile aynı', async () => {

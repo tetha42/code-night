@@ -10,6 +10,8 @@
 //   Rüzgâr    40–59 km/s / 60 km/s ve üzeri           +1 / +2
 //   Rakım     en yüksek nokta 1800 m ve üzeri         +1
 //   Buzlanma  sıcaklık −10 °C ve altı                 +1
+//   Gece      22:00–06:00 (22 dahil, 6 hariç), en yüksek nokta ≥ 1800 m  +1  (S4)
+//   Çamur     toprak yol ve sıcaklık > 0 °C           +1  (S4)
 // Durum: 0–2 açık, 3–4 riskli, 5+ kapalı.
 // Elle durum: kapali → her zaman kapalı; riskli → en az riskli; acik → hava belirler.
 
@@ -63,6 +65,15 @@ export function buzPuani(c) {
   return Number(c) <= -10 ? 1 : 0;
 }
 
+/** S4 gece kuralı: saat 22:00–06:00 (22 dahil, 6 hariç) ve rakım ≥ 1800 m → +1 · saat yoksa 0 */
+export const geceMi = (saat) => { const s = saatNo(saat); return s !== null && (s >= 22 || s < 6); };
+export const gecePuani = (saat, m) => (geceMi(saat) && Number(m) >= 1800 ? 1 : 0);
+/** S4 çamur kuralı: toprak yolda sıcaklık 0 °C'nin üzerindeyse +1 · sıcaklık yoksa 0 */
+export function camurPuani(tip, c) {
+  if (tip !== 'toprak' || c === null || c === undefined || c === '') return 0;
+  return Number(c) > 0 ? 1 : 0;
+}
+
 /** Skor → durum: 0–2 açık, 3–4 riskli, 5+ kapalı */
 export function skordanDurum(skor) {
   return skor >= 5 ? 'kapali' : skor >= 3 ? 'riskli' : 'acik';
@@ -85,9 +96,10 @@ export function etkinDurum(manuel, hesaplanan) {
  * Bir yolun bir saatteki skoru.
  *   yol : { tip, en_yuksek_rakim_m }
  *   hava: { kar_cm, ruzgar_kmh, sicaklik_c } ya da null (veri yoksa hava parçaları 0)
- * Dönen: { skor, bilesenler: { tip, kar, ruzgar, rakim, buzlanma } }
+ *   saat: sorgunun saati (gece kuralı için; verilmezse gece puanı 0)
+ * Dönen: { skor, bilesenler: { tip, kar, ruzgar, rakim, buzlanma, gece, camur } }
  */
-export function riskSkoru(yol, hava) {
+export function riskSkoru(yol, hava, saat = null) {
   const h = hava || {};
   const bilesenler = {
     tip: tipPuani(yol.tip),
@@ -95,6 +107,8 @@ export function riskSkoru(yol, hava) {
     ruzgar: ruzgarPuani(h.ruzgar_kmh),
     rakim: rakimPuani(yol.en_yuksek_rakim_m),
     buzlanma: buzPuani(h.sicaklik_c),
+    gece: gecePuani(saat, yol.en_yuksek_rakim_m),
+    camur: camurPuani(yol.tip, h.sicaklik_c),
   };
   const skor = Object.values(bilesenler).reduce((t, p) => t + p, 0);
   return { skor, bilesenler };
@@ -139,7 +153,7 @@ export const havaBul = (indeks, bolge, saat) => indeks.get(`${bolgeAnahtari(bolg
  * yol.durum = yetkilinin kaydettiği (elle) durum.
  */
 export function yolSaatRiski(yol, hava, saat) {
-  const { skor, bilesenler } = riskSkoru(yol, hava);
+  const { skor, bilesenler } = riskSkoru(yol, hava, saat);
   const hesaplanan = skordanDurum(skor);
   const durum = etkinDurum(yol.durum, hesaplanan);
   return {

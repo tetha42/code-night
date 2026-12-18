@@ -89,12 +89,15 @@ function gerekceler(yol, hava, b) {
   if (b.ruzgar) satir.push(`rüzgâr ${hava.ruzgar_kmh} km/s +${b.ruzgar}`);
   if (b.rakim) satir.push(`rakım ${yol.en_yuksek_rakim_m} m +${b.rakim}`);
   if (b.buzlanma) satir.push(`buzlanma ${hava.sicaklik_c} °C +${b.buzlanma}`);
+  if (b.gece) satir.push(`gece 22:00–06:00, rakım ${yol.en_yuksek_rakim_m} m +${b.gece}`);
+  if (b.camur) satir.push(`çamur ${hava.sicaklik_c} °C (toprak yol) +${b.camur}`);
   return satir;
 }
 
 // Bir yolun tam risk kaydı (backend/depo-m2.js riskKaydi ile aynı alanlar, aynı sıra)
-function riskKaydi(yol, hava) {
-  const { skor, bilesenler } = riskSkoru(yol, hava);
+// saat: sorgunun saati (gece kuralı; hava son bilinen başka saatten gelse de)
+function riskKaydi(yol, hava, saat) {
+  const { skor, bilesenler } = riskSkoru(yol, hava, saat);
   const hesaplanan = skordanDurum(skor);
   return {
     id: yol.id, baslangic: yol.baslangic, bitis: yol.bitis, baslangic_ad: yol.baslangic_ad, bitis_ad: yol.bitis_ad,
@@ -106,10 +109,10 @@ function riskKaydi(yol, hava) {
 }
 
 // hava: kayıt dizisi (ilçe adına göre eşlenir) ya da null (hava etkisi yok)
-function riskKayitlari(yollar, hava) {
+function riskKayitlari(yollar, hava, saat) {
   const tablo = new Map((hava || []).map((k) => [bolgeAnahtari(k.ilce), k]));
   return [...yollar].sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((y) => riskKaydi(y, tablo.get(bolgeAnahtari(y.hava_bolgesi)) ?? null));
+    .map((y) => riskKaydi(y, tablo.get(bolgeAnahtari(y.hava_bolgesi)) ?? null, saat));
 }
 
 const sayim = (liste) => {
@@ -123,13 +126,13 @@ const grafYollari = (risk) => risk.map((y) => ({ id: y.id, baslangic: y.baslangi
 
 // POST /ic/risk karşılığı
 function riskAraci(d, { saat, hava }) {
-  const yollar = riskKayitlari(d.yollar, hava);
+  const yollar = riskKayitlari(d.yollar, hava, saat);
   return { ...saatBilgisi(saat), ...havaBilgisi(hava), yollar, sayilar: sayim(yollar) };
 }
 
 // POST /ic/rota karşılığı: /api/rota cevabı + gerekce_verisi (backend/ic.js gerekceVerisi ile aynı kurallar)
 function rotaAraci(d, { kaynak, arac, saat, hava }) {
-  const risk = riskKayitlari(d.yollar, hava);
+  const risk = riskKayitlari(d.yollar, hava, saat);
   const riskMap = new Map(risk.map((y) => [y.id, y]));
   const yollar = grafYollari(risk);
   const yer = (id) => d.yerMap.get(id);
@@ -171,7 +174,7 @@ function rotaAraci(d, { kaynak, arac, saat, hava }) {
 
 // POST /ic/koyler karşılığı: 16 köyün en yakın hastanesi + özet
 function koylerAraci(d, { arac, saat, hava }) {
-  const yollar = grafYollari(riskKayitlari(d.yollar, hava));
+  const yollar = grafYollari(riskKayitlari(d.yollar, hava, saat));
   const koyler = d.yerlesimler.filter((y) => y.tur === 'koy').sort((a, b) => (a.id < b.id ? -1 : 1)).map((y) => {
     const r = enYakinHastane(d.yerlesimler, yollar, y.id, arac);
     return {
