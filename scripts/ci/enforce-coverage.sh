@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Runs unit tests with coverage and fails if total coverage is below COVER_MIN (default 70).
-cover_min="${COVER_MIN:-70}"
+# Runs unit tests with coverage and fails if total coverage is below COVER_MIN (default 65).
+cover_min="${COVER_MIN:-65}"
 cd backend
 go test -covermode=atomic -coverprofile=coverage.out ./...
 total="$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')"

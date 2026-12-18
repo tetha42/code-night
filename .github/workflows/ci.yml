@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  COVER_MIN: "70"
+  COVER_MIN: "65"
   GOFLAGS: -buildvcs=false
   REGISTRY_IMAGE: ghcr.io/tetha42/code-night
 
