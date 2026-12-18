@@ -26,7 +26,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Kodu al
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Site klasörünü hazırla
         run: |
@@ -37,13 +37,13 @@ jobs:
           find _site -type f | sort
 
       - name: Pages ayarları
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Siteyi paketle
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
       - name: Yayınla
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
