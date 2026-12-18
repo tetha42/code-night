@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash scripts/ci/check-root-layout.sh
       - run: bash scripts/ci/check-file-line-limits.sh
 
@@ -37,8 +37,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -60,8 +60,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -97,8 +97,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -123,7 +123,7 @@ jobs:
           echo "### Kapsam (${{ matrix.os }}): ${total}%" >> "$GITHUB_STEP_SUMMARY"
           awk -v t="$total" -v m="$COVER_MIN" 'BEGIN { exit !(t+0 >= m+0) }' \
             || { echo "::error::Kapsam %${total}, eşik %${COVER_MIN}"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-${{ matrix.os }}
@@ -144,8 +144,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -162,7 +162,7 @@ jobs:
           done < <(grep -rEo --include='*_test.go' '^func (Fuzz[A-Za-z0-9_]*)' . \
                    | sed -E 's|^\./||; s|:func |:|' | sort -u)
           [ "$found" = 1 ] || echo "fuzz hedefi bulunamadı"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-corpus
@@ -178,8 +178,8 @@ jobs:
       matrix:
         node: ["26"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - name: Söz dizimi denetimi (node --check)
@@ -194,7 +194,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: hadolint
         run: |
           mapfile -t files < <(find . -name '*.Dockerfile' -o -name 'Dockerfile' | grep -v node_modules)
@@ -215,8 +215,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: core-api
         run: docker buildx build -f backend/build/docker/core-api.Dockerfile --build-arg VERSION=ci-${{ github.sha }} --build-arg COMMIT=${{ github.sha }} -t ci/core-api:ci --load .
       - name: agent-api
@@ -235,9 +235,9 @@ jobs:
       AGENT_URL: http://127.0.0.1:3100
       SERVICE_KEY: kis-kalkani-gelistirme-anahtari
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
