@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Kış Kalkanı web arayüzü: vanilla ES modules, derleme adımı yok, bağımlılık yok.",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "check": "node scripts/check-syntax.mjs",
     "precache": "node scripts/generate-precache-manifest.mjs"
   }

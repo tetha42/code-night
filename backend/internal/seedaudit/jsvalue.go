@@ -17,11 +17,6 @@ import (
 // record is a decoded JSON object.
 type record = map[string]any
 
-func isObject(x any) bool {
-	_, ok := x.(map[string]any)
-	return ok
-}
-
 func isFiniteNumber(x any) bool {
 	f, ok := x.(float64)
 	return ok && !math.IsInf(f, 0) && !math.IsNaN(f)

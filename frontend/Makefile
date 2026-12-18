@@ -12,7 +12,7 @@ precache: ## Regenerate the PWA precache manifest
 
 test: ## Check precache manifest, then node --test unit tests
 	@node scripts/generate-precache-manifest.mjs --check
-	@if ls test/*.test.js >/dev/null 2>&1; then node --test test/; else echo "no frontend tests yet"; fi
+	@if ls test/*.test.js >/dev/null 2>&1; then node --test test/*.test.js; else echo "no frontend tests yet"; fi
 
 lint: ## Syntax-check every JS file
 	@find public test -name '*.js' -not -path '*/node_modules/*' 2>/dev/null | while read -r f; do \

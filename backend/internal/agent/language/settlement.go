@@ -67,12 +67,9 @@ type nameKey struct {
 
 // nameKeys lists the single-word search keys of a name; "Bitlis Merkez" → "bitlis".
 func nameKeys(name string) []string {
-	var parts []string
-	for _, p := range strings.FieldsFunc(Simplify(name), func(r rune) bool {
+	parts := strings.FieldsFunc(Simplify(name), func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
-	}) {
-		parts = append(parts, p)
-	}
+	})
 	var keys []string
 	add := func(k string) {
 		for _, e := range keys {
