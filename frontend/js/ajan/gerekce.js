@@ -112,15 +112,16 @@ function rotaYolSatiri(yol, adim, arac) {
   return `${yolTanimi(y)}: ${durumNedeni(y)}${etki}${maliyet}.`;
 }
 
-function engelSatiri(e, arac, rotadaMi) {
+function engelSatiri(e, arac, rotadaMi, ulasilir = true) {
   const bas = `${e.id} (${uclar(e)}) ${durumNedeni(e)}`;
   if (e.neden === 'sinirda') {
     return `${bas}: ulaşılabilen bölgeden dışarı çıkan yollardan biri; ${aracEtkisi(e, arac)}.`;
   }
   if (e.durum === 'riskli' && arac !== 'standart') {
-    return rotadaMi
-      ? `${bas}: en kısa rotada; 4x4 geçebildiği için rota yine bu yoldan geçiyor (×1,5 maliyetle).`
-      : `${bas}: en kısa rotada; 4x4 geçebilir ama ×1,5 maliyetle başka rota daha ucuz kaldı.`;
+    if (rotadaMi) return `${bas}: en kısa rotada; 4x4 geçebildiği için rota yine bu yoldan geçiyor (×1,5 maliyetle).`;
+    return ulasilir
+      ? `${bas}: en kısa rotada; 4x4 geçebilir ama ×1,5 maliyetle başka rota daha ucuz kaldı.`
+      : `${bas}: en kısa rotada; 4x4 geçebilir (×1,5 maliyetle) ama rotanın kalanı kapalı olduğu için işe yaramıyor.`;
   }
   return `${bas}: en kısa rota bu yoldan geçerdi; ${aracEtkisi(e, arac)}, bu yüzden kullanılmadı.`;
 }
@@ -152,7 +153,7 @@ function rotaYaz(c, m) {
 
   // 2) Engeller: neden ideal rotadan sapıldı / neden ulaşılamıyor
   const rotada = new Set(yollar);
-  for (const e of gv.engeller ?? []) gerekce.push(engelSatiri(e, arac, rotada.has(e.id)));
+  for (const e of gv.engeller ?? []) gerekce.push(engelSatiri(e, arac, rotada.has(e.id), m.ulasilabilir));
   if (!gv.engeller && Array.isArray(m.engelleyen_yollar)) {
     for (const e of m.engelleyen_yollar) gerekce.push(`${e.id} ${durumAdi(e.durum)}: ulaşılabilen bölgeden çıkışı kesiyor.`);
   }
