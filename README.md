@@ -185,6 +185,11 @@ rozeti, ajanın adımları ve ham JSON görünür, rota haritada vurgulanır. Pa
 benzetimi" anahtarı da vardır. Canlı demoda (sunucu yok) aynı çözümleyici ve gerekçe modülleri
 tarayıcıda çalışır; panel bunu "Tarayıcı içi demo" diye belirtir ve cevaplar sunucudakiyle aynıdır.
 
+**Kar örtüsü görünümü:** üst çubukta sekmelerin sağındaki "Kar örtüsü" düğmesi araziyi seçili
+saatin hava verisine göre karla kaplar (adreste `?kar=1`). Örtü, ilçe kar derinliği ve arazi
+yüksekliğinden tarayıcıda türetilen **temsili** bir görünümdür, uydu kar haritası değildir; göller
+boyanmaz, kar yağan saatlerde kar taneleri düşer (hareket azaltma tercihi açıksa düşmez).
+
 **Hava kesintisini denemek (3.5):**
 
 ```bash

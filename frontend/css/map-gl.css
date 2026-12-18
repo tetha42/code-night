@@ -188,3 +188,161 @@
   .map-view .gl-yer.is-izole .gl-im::after { animation: none; opacity: 0.8; transform: scale(1.4); }
   .map-view .gl-im { transition: none; }
 }
+
+/* =====================================================================
+   Hava görünümü (map-hava.js): üst çubukta "Kar örtüsü" düğmesi, lejant, kar taneleri.
+   Örtünün kendisi haritanın bir katmanıdır (map-hava-ortu.js); burada yalnız kabuk.
+   ===================================================================== */
+.hava-dugme {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--hud-r-sm);
+  background: none;
+  color: var(--hud-dim);
+  font: 500 0.75rem/1 var(--hud-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.hava-dugme svg { width: 18px; height: 18px; flex: none; transition: color var(--dur-fast) var(--ease), transform var(--dur) var(--ease); }
+.hava-dugme:hover { color: var(--hud-ink); }
+.hava-dugme:active { background: var(--hud-press); }
+.hava-dugme:focus-visible { outline: none; box-shadow: var(--ring); }
+.hava-dugme[aria-pressed="true"] { color: var(--hud-ink); border-color: var(--hud-accent-line); background: var(--hud-accent-soft); }
+.hava-dugme[aria-pressed="true"] svg { color: var(--hud-accent); transform: rotate(30deg); }
+.hava-dugme-k { display: none; }
+
+/* Geniş ekran: üst çubuktaki diğer gruplar gibi ayrı cam kapsül, sekmelerin hemen sağında */
+@media (min-width: 901px) {
+  .topbar .hava-dugme {
+    align-self: center;
+    min-height: 52px;
+    padding: 0 18px 0 16px;
+    border-radius: var(--hud-r);
+    background: var(--hud-glass);
+    -webkit-backdrop-filter: var(--hud-blur);
+    backdrop-filter: var(--hud-blur);
+    border: 1px solid var(--hud-line);
+    box-shadow: var(--hud-highlight);
+  }
+  .topbar .hava-dugme[aria-pressed="true"] { border-color: var(--hud-accent-line); box-shadow: var(--hud-highlight), inset 0 0 0 1px var(--hud-accent-soft); }
+}
+/* Orta genişlik: kısa etiket ("Kar"), üst çubuk taşmasın */
+@media (max-width: 1480px) {
+  .topbar .hava-dugme { padding: 0 14px 0 12px; }
+  .hava-dugme-t { display: none; }
+  .hava-dugme-k { display: inline; }
+}
+/* Telefon: düğme sekme satırının sonunda (simge + altında "Kar"); sekmeler kalan genişliği paylaşır */
+@media (max-width: 720px) {
+  .topbar:has(.hava-dugme) .tabs { width: calc(100% - 29px); margin-right: 0; }
+  .topbar .hava-dugme {
+    order: 3;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: 44px;
+    margin: 2px -12px 0 0;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--hud-line-soft);
+    border-radius: 0;
+    font: 500 0.5625rem/1 var(--hud-mono);
+    letter-spacing: 0.12em;
+  }
+  .topbar .hava-dugme[aria-pressed="true"] { border-top-color: var(--hud-line-soft); box-shadow: inset 0 -2px 0 var(--hud-accent); }
+  .hava-dugme svg { width: 17px; height: 17px; }
+}
+
+/* ---------- Lejant: geniş ekranda düğmenin altında (JS konumlar), dar ekranda haritanın sol üstünde ---------- */
+.map-view .hava-lejant {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  left: 10px;
+  width: 268px;
+  max-width: calc(100% - 20px);
+  padding: 4px 12px 9px;
+  border: 1px solid var(--hud-line);
+  border-radius: var(--hud-r);
+  background: var(--hud-glass-strong);
+  -webkit-backdrop-filter: var(--hud-blur);
+  backdrop-filter: var(--hud-blur);
+  box-shadow: var(--hud-highlight);
+  color: var(--hud-ink-2);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  pointer-events: none; /* bilgi kartı: haritayı sürüklemeyi engellemesin (yalnız başlık tıklanır) */
+  animation: hava-gir var(--dur) var(--ease) both;
+}
+.map-view .hava-lejant[hidden] { display: none; }
+body:not([data-route="harita"]) .map-view .hava-lejant { display: none; }
+.hava-lejant p { margin: 0; }
+.hava-lejant-bas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-height: 36px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--hud-r-sm);
+  background: none;
+  color: var(--hud-dim);
+  font: 500 0.6875rem/1 var(--hud-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.hava-lejant-bas:hover { color: var(--hud-ink); }
+.hava-lejant-bas:focus-visible { outline: none; box-shadow: var(--ring); }
+.hava-lejant-bas svg { width: 14px; height: 14px; flex: none; color: var(--hud-accent); }
+.hava-lejant-bas b { margin-left: auto; color: var(--hud-ink); font-size: 0.875rem; font-weight: 500; letter-spacing: 0.04em; }
+.hava-lejant-ok { width: 7px; height: 7px; margin: -3px 2px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform var(--dur-fast) var(--ease); }
+.hava-lejant-bas[aria-expanded="true"] .hava-lejant-ok { margin-top: 3px; transform: rotate(-135deg); }
+.hava-lejant-ozet { font-size: 0.6875rem; color: var(--hud-dim); }
+.hava-lejant-ozet b { color: var(--hud-ink); font-weight: 500; }
+.hava-lejant:not(.is-kapali) .hava-lejant-ozet, .hava-lejant.is-kapali .hava-lejant-govde { display: none; }
+.hava-lejant-kip { margin: 0 0 7px !important; font-family: var(--hud-mono); font-size: 0.625rem; letter-spacing: 0.06em; color: var(--hud-dim); }
+.hava-lejant-satir { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid var(--hud-line-soft); }
+.hava-lejant-satir b { color: var(--hud-ink); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hava-lejant-olcek { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; font-family: var(--hud-mono); font-size: 0.625rem; color: var(--hud-dim); }
+.hava-lejant-olcek i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--hud-line);
+  background: linear-gradient(90deg, rgba(244, 249, 252, 0), rgba(244, 249, 252, 0.84));
+}
+.hava-lejant-hata { margin-top: 6px !important; color: var(--c-riskli-fg); }
+.hava-lejant-not { margin-top: 7px !important; font-size: 0.6875rem; color: var(--hud-dim); }
+@keyframes hava-gir { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 720px) {
+  .map-view .hava-lejant { width: 236px; padding: 2px 10px 8px; font-size: 0.6875rem; }
+  .hava-lejant-bas { min-height: 34px; }
+}
+
+/* ---------- Kar taneleri: haritanın üstünde, dokunmayı geçirir ---------- */
+.map-view .hava-tane { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.map-view .hava-tane[hidden] { display: none; }
+
+/* ---------- Şema (WebGL yok): soğuk zemin; yerleşim haleleri SVG'de (map-hava.js) ---------- */
+.map-view.is-sema.is-kar .map-canvas {
+  background:
+    radial-gradient(circle, rgba(220, 235, 244, 0.1) 1px, transparent 1.3px) 0 0 / 24px 24px,
+    radial-gradient(120% 90% at 50% 40%, rgba(190, 215, 232, 0.12), rgba(190, 215, 232, 0) 70%),
+    var(--map-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-view .hava-lejant { animation: none; }
+  .hava-dugme svg { transition: none; }
+}

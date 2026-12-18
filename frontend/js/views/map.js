@@ -10,6 +10,7 @@ import {
 } from './map-panels.js';
 import { glYukle, haritaKur } from './map-gl.js';
 import { saatKur } from './map-saat.js'; import { ajanKur } from './map-ajan.js'; // M2 saat + rota paneli · M3 karar ajanı
+import { havaKur } from './map-hava.js'; // üst çubuktaki "Kar örtüsü" düğmesi: arazide hava görünümü
 
 // Diğer modüller (M2/M3 rota) tek yerden alabilsin diye yeniden dışa aktar
 export {
@@ -36,9 +37,7 @@ export function highlightPath(roadIds) {
 }
 
 /** Vurguyu kaldırır */
-export function clearHighlight() {
-  return highlightPath([]);
-}
+export const clearHighlight = () => highlightPath([]);
 
 // ---------------------------------------------------------------------------
 // mount(el, ctx) — kabuk (app.js) bu görünümü açarken çağırır
@@ -321,6 +320,7 @@ export async function mount(el, ctx = {}) {
   panelOlaylari(kok, olay);
   const saat = saatKur(kok, { api, ctx, ciz: () => s.ham && ciz(), vurgula, yolGit, noktalaraUc: (n) => s.mod === 'harita' && lf?.noktalaraUc(n) });
   ajanKur(kok, { api, saat, vurgula, yolGit }); // M3: doğal dilde soru paneli (map-ajan.js)
+  havaKur(kok, { saat, ctx, graf: () => s.ham }); // kar örtüsü + kar taneleri + lejant (map-hava.js)
   konumIzle(kok, () => (s.mod === 'harita' ? lf : null));
 
   // ---- SVG olayları: tuvale bağlı (svg yeniden çizilse de dinleyici kalır); tekerlek ve klavye → map-panels.js ----

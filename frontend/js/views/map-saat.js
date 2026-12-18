@@ -356,7 +356,7 @@ export function saatKur(kok, k) {
 
   seritGuncelle();
   return {
-    graf, ajanaUy, uc, durum: durumOzeti,
+    graf, ajanaUy, uc, durum: durumOzeti, hava: (h) => saatYukle(h).then((x) => x.hava), // hava: map-hava.js (önbellekten)
     yerAdi: (id) => (s.ham?.dugumler || []).find((n) => n.id === id)?.ad ?? null,
     dinle: (f) => { dinleyiciler.add(f); return () => dinleyiciler.delete(f); },
   };
