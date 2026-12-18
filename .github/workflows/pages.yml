@@ -1,21 +1,18 @@
-# GitHub Pages canlı demo: frontend/ + data/ statik site olarak yayınlanır.
+# GitHub Pages canlı demo: frontend/public + data/seed statik site olarak yayınlanır.
 # Sunucu olmadığı için uygulama kendiliğinden "demo modu"na geçer
-# (veriler tarayıcıda saklanır, bkz. frontend/js/demo-source.js).
-# Bir kez: Settings → Pages → Source = "GitHub Actions" seçilmeli.
+# (veriler tarayıcıda saklanır). Bir kez: Settings → Pages → Source = "GitHub Actions".
 name: GitHub Pages (canlı demo)
 
 on:
   push:
     branches: [main]
-  workflow_dispatch: # Actions sekmesinden elle çalıştırma
+  workflow_dispatch:
 
-# Pages'e yayın için gereken izinler
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Aynı anda tek yayın; devam eden yayın yarıda kesilmez
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -23,6 +20,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -30,13 +28,11 @@ jobs:
       - name: Kodu al
         uses: actions/checkout@v4
 
-      # Site klasörü: index.html, css/, js/ ve yanında data/*.json
       - name: Site klasörünü hazırla
         run: |
-          mkdir -p _site
-          cp -r frontend/. _site/
           mkdir -p _site/data
-          cp data/*.json _site/data/
+          cp -r frontend/public/. _site/
+          cp data/seed/*.json _site/data/
           touch _site/.nojekyll
           find _site -type f | sort
 

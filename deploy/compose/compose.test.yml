@@ -1,0 +1,13 @@
+# CI override: faster healthchecks.
+#   docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.test.yml up -d --wait
+services:
+  postgres:
+    healthcheck: { interval: 2s, timeout: 2s, retries: 30, start_period: 1s }
+  object-storage:
+    healthcheck: { interval: 2s, timeout: 2s, retries: 30, start_period: 1s }
+  core-api:
+    healthcheck: { interval: 2s, timeout: 2s, retries: 30, start_period: 2s }
+  agent-api:
+    healthcheck: { interval: 3s, timeout: 2s, retries: 20, start_period: 2s }
+  web:
+    healthcheck: { interval: 3s, timeout: 2s, retries: 20, start_period: 2s }

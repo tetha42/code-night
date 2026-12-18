@@ -1,0 +1,9 @@
+*
+!backend/
+!data/seed/
+!frontend/public/geo/
+**/*_test.go
+backend/test/
+backend/build/
+backend/*.legacy
+**/.git

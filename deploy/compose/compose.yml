@@ -1,0 +1,187 @@
+# Kış Kalkanı local/production-like stack. Run from the repo root (see `make up`):
+#   docker compose -f deploy/compose/compose.yml up -d --build
+# Tunables: deploy/env/example.env. Build context of every image is the repo root.
+name: kis-kalkani
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: *logging
+
+x-build-args: &build-args
+  VERSION: ${BUILD_VERSION:-dev}
+  COMMIT: ${BUILD_COMMIT:-unknown}
+  BUILD_DATE: ${BUILD_DATE:-unknown}
+
+x-core-env: &core-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-kis_kalkani}:${POSTGRES_PASSWORD:-kis_kalkani_dev_sifresi}@postgres:5432/${POSTGRES_DB:-kis_kalkani}?sslmode=disable
+  SERVICE_KEY: ${SERVICE_KEY:-kis-kalkani-gelistirme-anahtari}
+  S3_ENDPOINT: object-storage:9000
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-kis-kalkani-access}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-kis-kalkani-secret-key}
+  S3_BUCKET: ${S3_BUCKET:-kis-kalkani}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_USE_SSL: "false"
+  SEED_DIR: /app/data/seed
+
+services:
+  postgres:
+    <<: *hardened
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kis_kalkani}
+      POSTGRES_USER: ${POSTGRES_USER:-kis_kalkani}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kis_kalkani_dev_sifresi}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    read_only: true
+    # the postgres entrypoint needs these to chown data dir / drop privileges
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    cpus: ${POSTGRES_CPUS:-1.0}
+    networks: [backend]
+
+  object-storage:
+    <<: *hardened
+    image: ${OBJECT_STORAGE_IMAGE:-bitnamilegacy/minio:latest}
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-kis-kalkani-access}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-kis-kalkani-secret-key}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-kis-kalkani}
+    volumes:
+      - object-storage-data:/bitnami/minio/data
+    ports:
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    mem_limit: ${MINIO_MEM_LIMIT:-512m}
+    cpus: ${MINIO_CPUS:-1.0}
+    # internal networks cannot publish ports; edge is needed for the 127.0.0.1-only console
+    networks: [backend, edge]
+
+  object-storage-init:
+    <<: *hardened
+    restart: "no"
+    image: ${IMAGE_REGISTRY:-ghcr.io/tetha42/code-night}/core-api:${IMAGE_TAG:-local}
+    build: &core-build
+      context: ../..
+      dockerfile: backend/build/docker/core-api.Dockerfile
+      args: *build-args
+    # The image ENTRYPOINT is core-api-server: one-shot jobs override it.
+    entrypoint: ["/app/bin/object-store-sync"]
+    command: ["-wait", "60s", "-seed-dir", "/app/data/seed", "-geo-dir", "/app/data/geo"]
+    healthcheck: { disable: true }
+    environment: *core-env
+    read_only: true
+    depends_on:
+      object-storage: { condition: service_healthy }
+    mem_limit: 128m
+    networks: [backend]
+
+  database-seed:
+    <<: *hardened
+    restart: "no"
+    image: ${IMAGE_REGISTRY:-ghcr.io/tetha42/code-night}/core-api:${IMAGE_TAG:-local}
+    entrypoint: ["/app/bin/database-seed"]
+    command: ["-if-empty"]
+    healthcheck: { disable: true }
+    environment: *core-env
+    read_only: true
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 128m
+    networks: [backend]
+
+  core-api:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY:-ghcr.io/tetha42/code-night}/core-api:${IMAGE_TAG:-local}
+    build: *core-build
+    environment:
+      <<: *core-env
+      PORT: "3000"
+      MIGRATE_ON_START: "true"
+      AGENT_URL: http://agent-api:3100
+      WEATHER_FAULT: ${WEATHER_FAULT:-}
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      database-seed: { condition: service_completed_successfully }
+      object-storage-init: { condition: service_completed_successfully }
+    mem_limit: ${CORE_API_MEM_LIMIT:-256m}
+    cpus: ${CORE_API_CPUS:-1.0}
+    networks: [backend]
+
+  agent-api:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY:-ghcr.io/tetha42/code-night}/agent-api:${IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: backend/build/docker/agent-api.Dockerfile
+      args: *build-args
+    environment:
+      PORT: "3100"
+      CORE_URL: http://core-api:3000
+      SERVICE_KEY: ${SERVICE_KEY:-kis-kalkani-gelistirme-anahtari}
+      AGENT_DATA_DIR: /data
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
+    volumes:
+      - agent-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    ports:
+      - "${AGENT_API_PORT:-3100}:3100"
+    depends_on:
+      core-api: { condition: service_healthy }
+    mem_limit: ${AGENT_API_MEM_LIMIT:-256m}
+    cpus: ${AGENT_API_CPUS:-0.5}
+    networks: [backend, edge]
+
+  web:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY:-ghcr.io/tetha42/code-night}/web:${IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: frontend/build/docker/web.Dockerfile
+      args: *build-args
+    environment:
+      CORE_API_UPSTREAM: ${CORE_API_UPSTREAM:-core-api:3000}
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    ports:
+      - "${WEB_PORT:-3000}:8080"
+    depends_on:
+      core-api: { condition: service_healthy }
+    mem_limit: ${WEB_MEM_LIMIT:-128m}
+    cpus: ${WEB_CPUS:-0.5}
+    networks: [backend, edge]
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+
+volumes:
+  postgres-data: {}
+  object-storage-data: {}
+  agent-data: {}

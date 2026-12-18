@@ -1,0 +1,6 @@
+*
+!frontend/public/
+!frontend/build/docker/nginx.conf.template
+!frontend/build/docker/security-headers.conf
+!data/seed/
+frontend/public/**/*.map

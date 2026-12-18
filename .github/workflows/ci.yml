@@ -1,0 +1,304 @@
+# Acımasız CI hattı: her push, PR, elle çalıştırma ve release (workflow_call).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COVER_MIN: "70"
+  GOFLAGS: -buildvcs=false
+  REGISTRY_IMAGE: ghcr.io/tetha42/code-night
+
+jobs:
+  layout-guard:
+    name: Layout guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/ci/check-root-layout.sh
+      - run: bash scripts/ci/check-file-line-limits.sh
+
+  go-lint:
+    name: Go lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "gofmt gerekli:"; echo "$out"; exit 1; fi
+      - run: go vet ./...
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+          working-directory: backend
+          args: --config .golangci.yml
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  go-mod-verify:
+    name: Go module verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go mod verify
+      - run: go mod tidy -diff
+
+  go-test:
+    name: Go test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: kis_kalkani_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d kis_kalkani_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://test:test@localhost:5432/kis_kalkani_test?sslmode=disable
+      TEST_S3_ENDPOINT: localhost:9000
+      TEST_S3_ACCESS_KEY: minioadmin
+      TEST_S3_SECRET_KEY: minioadmin
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: MinIO başlat
+        working-directory: .
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
+            quay.io/minio/minio:latest server /data
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          docker logs minio
+          exit 1
+      - name: Testler (race, shuffle, kapsam)
+        run: go test -race -shuffle=on -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+      - name: Kapsam eşiği
+        run: |
+          total="$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')"
+          echo "Toplam kapsam: ${total}% (eşik: ${COVER_MIN}%)"
+          echo "### Kapsam (${{ matrix.os }}): ${total}%" >> "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" -v m="$COVER_MIN" 'BEGIN { exit !(t+0 >= m+0) }' \
+            || { echo "::error::Kapsam %${total}, eşik %${COVER_MIN}"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.os }}
+          path: backend/coverage.out
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Postgres/MinIO günlükleri
+        if: failure()
+        working-directory: .
+        run: docker logs minio || true
+
+  go-fuzz:
+    name: Go fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Her fuzz hedefi 30 sn
+        run: |
+          found=0
+          while IFS=: read -r file name; do
+            [ -n "$name" ] || continue
+            found=1
+            pkg="./$(dirname "$file")"
+            echo "::group::fuzz $pkg $name"
+            go test -run='^$' -fuzz="^${name}\$" -fuzztime=30s "$pkg"
+            echo "::endgroup::"
+          done < <(grep -rEo --include='*_test.go' '^func (Fuzz[A-Za-z0-9_]*)' . \
+                   | sed -E 's|^\./||; s|:func |:|' | sort -u)
+          [ "$found" = 1 ] || echo "fuzz hedefi bulunamadı"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-corpus
+          path: backend/**/testdata/fuzz
+          if-no-files-found: ignore
+
+  frontend-test:
+    name: Frontend test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24", "26"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Söz dizimi denetimi (node --check)
+        run: |
+          find frontend -name '*.js' -not -path '*/node_modules/*' -print0 \
+            | xargs -0 -n1 node --check
+      - name: Birim testleri
+        run: node --test frontend/test/
+
+  docker-lint:
+    name: Docker / shell / workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: hadolint
+        run: |
+          mapfile -t files < <(find . -name '*.Dockerfile' -o -name 'Dockerfile' | grep -v node_modules)
+          [ "${#files[@]}" -gt 0 ] || { echo "Dockerfile yok"; exit 1; }
+          for f in "${files[@]}"; do
+            echo "::group::hadolint $f"
+            docker run --rm -i hadolint/hadolint:latest-alpine hadolint --failure-threshold warning - < "$f"
+            echo "::endgroup::"
+          done
+      - name: shellcheck
+        run: |
+          find scripts -name '*.sh' -print0 | xargs -0 -r docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:latest -color
+
+  images:
+    name: Image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: core-api
+            dockerfile: backend/build/docker/core-api.Dockerfile
+          - image: agent-api
+            dockerfile: backend/build/docker/agent-api.Dockerfile
+          - image: web
+            dockerfile: frontend/build/docker/web.Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          load: true
+          push: false
+          tags: ${{ env.REGISTRY_IMAGE }}/${{ matrix.image }}:ci
+          build-args: |
+            VERSION=ci-${{ github.sha }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Trivy (düzeltilebilir HIGH/CRITICAL başarısız eder)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY_IMAGE }}/${{ matrix.image }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library
+      - name: Boyut raporu
+        run: |
+          size="$(docker image inspect "${REGISTRY_IMAGE}/${{ matrix.image }}:ci" --format '{{.Size}}')"
+          mb=$((size / 1024 / 1024))
+          echo "### ${{ matrix.image }}: ${mb} MB" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ matrix.image }} = ${mb} MB"
+
+  e2e:
+    name: E2E (compose + contract)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [layout-guard]
+    env:
+      COMPOSE: docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.test.yml
+      BASE_URL: http://127.0.0.1:3000
+      AGENT_URL: http://127.0.0.1:3100
+      SERVICE_KEY: kis-kalkani-gelistirme-anahtari
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Yığını ayağa kaldır
+        run: $COMPOSE up --build --wait --wait-timeout 300 -d
+      - name: Sözleşme testleri (çekirdek + ajan)
+        working-directory: backend
+        run: go test -tags contract -count=1 -v ./test/contract/...
+      - name: Legacy duman testi
+        run: |
+          set -e
+          curl -fsS "$BASE_URL/health"
+          echo
+          code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/yok-boyle-bir-yol")"
+          [ "$code" = 404 ] || { echo "404 beklenirdi, $code geldi"; exit 1; }
+          curl -fsS "$BASE_URL/api/yerlesimler" >/dev/null
+          curl -fsS "$BASE_URL/api/yollar" >/dev/null
+          curl -fsS "$BASE_URL/" | grep -qi '<html'
+          curl -fsS "$BASE_URL/manifest.webmanifest" >/dev/null
+          curl -fsS "$AGENT_URL/health" >/dev/null
+      - name: Hata günlükleri
+        if: failure()
+        run: $COMPOSE ps -a; $COMPOSE logs --no-color --tail=300
+      - name: Temizlik
+        if: always()
+        run: $COMPOSE down -v --remove-orphans

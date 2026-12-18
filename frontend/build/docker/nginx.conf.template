@@ -1,0 +1,93 @@
+# Rendered by the nginx image entrypoint. Only ${CORE_API_UPSTREAM} is substituted.
+# Docker's embedded DNS (127.0.0.11) + variable proxy_pass lets nginx start before core-api exists.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+# MapLibre loads from unpkg; tiles/DEM from OSM, ArcGIS and AWS terrarium; workers are blob: URLs.
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+    absolute_redirect off;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 512;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/csv application/json application/javascript
+               text/javascript application/manifest+json image/svg+xml application/xml;
+
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # --- API proxy (core-api) ---
+    location ~ ^/(api|health|ic|hava)(/|$) {
+        set $core_upstream ${CORE_API_UPSTREAM};
+        proxy_pass http://$core_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+        proxy_request_buffering on;
+        include /etc/nginx/snippets/security-headers.conf;
+        client_max_body_size 8m;
+    }
+
+    # --- seed data served straight from disk ---
+    location /data/ {
+        alias /usr/share/nginx/data/;
+        default_type application/json;
+        add_header Cache-Control "public, max-age=300, must-revalidate" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        autoindex off;
+    }
+
+    # --- PWA entry points: never cached by the browser without revalidation ---
+    location = /index.html {
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+    location = /sw.js {
+        default_type application/javascript;
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Service-Worker-Allowed "/" always;
+    }
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+    location = /offline.html {
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location /icons/ {
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000, immutable" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    # Everything else (css/js/geo): revalidate; the service worker owns long-term caching.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache" always;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+}

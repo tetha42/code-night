@@ -1,134 +1,82 @@
-# Kış Kalkanı — Mimari (Modül 1)
+# Kış Kalkanı — Mimari
 
-> **Güncel durum:** Modül 1, bu taslaktaki mock katmanı yerine doğrudan gerçek bir
-> backend ile (Node.js + SQLite) yazıldı. Aşağıdaki API sözleşmesi korunmuştur;
-> güncel kurulum ve dosya düzeni için `README.md` dosyasına bakın.
+> Bu belge güncel monorepo mimarisini anlatır (Go + PostgreSQL + S3 + PWA). Modül 1'in eski
+> "frontend-first / mock" taslağı geride kaldı; ilk görev metni için `docs/M1_gorev.md`'ye bakın.
+> Kurulum ve komutlar: `README.md`.
 
-Bitlis'in köy/ilçe yollarını tanıyan, yol durumuna göre harita gösteren ve
-(ileride) en yakın hastaneye güvenli rota bulan karar destek sistemi.
+## 1. Temel kararlar
 
-Bu dosya **Modül 1** için mimariyi tanımlar ama M2/M3 ve sürpriz görevler
-geldiğinde büyüyebilecek şekilde kurulmuştur.
+1. **Genel HTTP sözleşmesi değişmez.** Yollar, yöntemler, durum kodları, JSON alan adları (Türkçe),
+   hata gövdesi `{"hata":{"kod":<int>,"mesaj":"..."}}`, CSV biçimleri ve `X-Servis-Anahtari` başlığı
+   eski Node servisiyle aynıdır. Arayüz ve sözleşme testleri buna dayanır.
+2. **Tek yerde hesap.** Risk puanı, rota ve maliyet yalnız Go servislerinde (`internal/risk`,
+   `internal/routing`) üretilir. Ajan sayı üretmez; yazdığı her sayı motor verisinden gelmelidir.
+3. **Adlar işi anlatır.** Go paketleri, dosyalar, make hedefleri ve ortam değişkenleri İngilizce ve
+   yaptığı işe göre adlandırılır; JSON anahtarları Türkçe kalır.
+4. **Dosya sınırı.** Her kaynak dosya en çok 400 satırdır (hedef 250+); `make lint` bunu denetler.
 
----
+## 2. Çalışma zamanı
 
-## 1. Temel karar: Frontend-first + takılıp çıkarılabilir veri kaynağı
-
-Şu an backend **yok**. Ama kod öyle yazılır ki:
-
-- Bugün: tarayıcıda, **mock veri** + tarayıcı içi kalıcı depo ile çalışır.
-- Yarın: bir backend (REST) geldiğinde **tek satır config** ile gerçek
-  veriye geçer. UI, servis imzaları, hata kodları **hiç değişmez**.
-
-Bunu sağlayan şey: UI asla veriyi doğrudan okumaz. Her şey tek bir
-**servis katmanından** (`api.js`) geçer. O katmanın arkasında iki uygulama vardır:
-
-```
-┌─────────────────────────────────────────────┐
-│  UI KATMANI  (index.html + js/app.js)        │  butonlar, listeler, graf
-│  "veri nereden geliyor" bilmez                │
-└───────────────────────┬─────────────────────┘
-                        │  app, sadece api.* çağırır
-┌───────────────────────▼─────────────────────┐
-│  SERVİS / API KATMANI  (js/api.js)           │  tek arayüz, tek hata sözleşmesi
-│  mode = "mock" | "backend"  (buton ile)       │
-└──────────┬───────────────────────┬──────────┘
-           │ mock                   │ backend
-┌──────────▼─────────┐   ┌──────────▼───────────────┐
-│ MockSource          │   │ BackendSource             │
-│ js/mock/*           │   │ fetch(BACKEND_URL + ...)  │
-│ + js/store.js (DB)  │   │ gerçek REST               │
-└─────────────────────┘   └───────────────────────────┘
+```mermaid
+flowchart LR
+  subgraph B["Tarayıcı · PWA"]
+    E["API motoru<br/>uzak / yerel"]
+    I[("IndexedDB<br/>varlık önbelleği")]
+    S["Service worker"]
+  end
+  B --> W["web · nginx:alpine :3000"]
+  W -->|/api /health /ic /hava| C["core-api · Go"]
+  C --> P[("PostgreSQL")]
+  C --> O[("S3 / MinIO")]
+  C -->|/api/ajan/* vekil| A["agent-api · Go :3100"]
+  A -->|/ic/* anahtarlı| C
+  A -.->|isteğe bağlı| L["Anthropic API"]
 ```
 
-**Buton:** sağ üstte "Veri Kaynağı: Mock / Canlı" anahtarı. `Canlı`'ya
-basınca `api.js` `BACKEND_URL/health` adresini yoklar; cevap verirse backend'e
-geçer, vermezse mock'a geri düşüp kullanıcıyı uyarır. Seçim `localStorage`'da saklanır.
+Aynı çizimin elle yazılmış hali: `docs/assets/mimari.svg`.
 
----
+| Bileşen | Görev |
+| --- | --- |
+| Tarayıcı / API motoru | `remote` kipinde core-api'ye `fetch`; `local` kipinde aynı kuralları tarayıcıda çalıştırır (sunucusuz demo) |
+| IndexedDB | `/api/varliklar` ile indirilen dosyaların son sürümü; ETag ile tazelenir |
+| Service worker | uygulama kabuğu önbelleği, çevrimdışı sayfa, kurulabilirlik (PWA) |
+| web (nginx) | `frontend/public` statik sunumu; `/api`, `/health`, `/ic`, `/hava` isteklerini core-api'ye vekiller |
+| core-api | REST API, risk motoru, rota, kapatma listesi, varlık sunumu, ajan vekili, `/ic/*` iç uçları |
+| agent-api | soruyu çözümler, core-api'yi araç olarak çağırır, gerekçe yazar, adımları loglar |
+| PostgreSQL | yerleşimler, yollar, durum geçmişi; gömülü SQL göçleri (`internal/store/migrations`) |
+| S3 / MinIO | `kis-kalkani` kovası: `seed/*`, `geo/*`, `archive/closures/*`; S3 ayarı yoksa yerel dizin yedeği |
 
-## 2. Katmanlar ve dosyalar
+## 3. Servisler arası güven
 
-| Katman | Dosya | Sorumluluk |
-| --- | --- | --- |
-| UI | `frontend/index.html` | iskelet, sekmeler, buton |
-| UI | `frontend/js/app.js` | olayları dinler, `api.*` çağırır, DOM çizer |
-| UI | `frontend/js/views/*.js` | her ekranın çizimi (liste, detay, graf) |
-| Servis | `frontend/js/api.js` | **tek giriş noktası**; mock/backend seçer, hata sözleşmesini uygular |
-| Veri (mock) | `frontend/js/mock/mock-source.js` | isterleri bellek içi/DB üzerinden karşılar |
-| Veri (DB) | `frontend/js/store.js` | IndexedDB (fallback: localStorage) = **kalıcı depo (ister 1.1)** |
-| Veri (backend) | `frontend/js/backend-source.js` | gerçek REST'e `fetch` |
-| Domain | `frontend/js/graph.js` | komşuluk/graf kurma, renk, (ileride) rota |
-| Config | `frontend/js/config.js` | `BACKEND_URL`, sabitler |
-| Tohum veri | `data/yerlesimler.json`, `data/yollar.json` | ilk yükleme |
+`/ic/*` (core-api) ve `/sor`, `/adimlar` (agent-api) uçları `X-Servis-Anahtari` ister; anahtarsız
+istek 401 alır, karşılaştırma sabit sürelidir. Tarayıcı ajana yalnız core-api'nin
+`/api/ajan/*` vekili üzerinden ulaşır.
 
----
+## 4. Kod düzeni (backend)
 
-## 3. Veri modeli
+| Paket | Sorumluluk |
+| --- | --- |
+| `internal/model` | ortak alan türleri |
+| `internal/risk` | risk puanı ve kurallar (gece, çamur dahil) |
+| `internal/routing` | Dijkstra, en yakın hastane, izole köy taraması |
+| `internal/closure` | kapatma listesi ayrıştırma ve doğrulama |
+| `internal/store` | PostgreSQL deposu (pgx v5) + göçler |
+| `internal/objectstore` | S3 (minio-go) + yerel dizin yedeği |
+| `internal/httpkit` | yönlendirici, JSON hata, gövde/sorgu ayrıştırma, CSV, CORS, log |
+| `internal/coreapi` | uç nokta işleyicileri ve servis birleşimi |
+| `internal/agent/{language,intent,rationale}` | Türkçe ön işleme, niyet çözümleme, gerekçe + `sayiDenetimi` |
+| `internal/agent/service` | core istemcisi, son bilinen hava önbelleği, LLM istemcisi, akış/iz, HTTP |
+| `internal/seedaudit` | tohum verisi denetimi (`cmd/seed-data-audit`) |
 
-**Yerleşim** (7 ilçe merkezi + 16 köy): `id, ad, ilce, rakim_m, lat, lon`,
-merkezlerde `hastane:true`, köylerde `nufus`.
+## 5. Varlık önbelleği (istemci tarafı)
 
-**Yol** (30 çift yönlü): `id, baslangic, bitis, uzunluk_km, tip`
-(`asfalt|stabilize|toprak`), `en_yuksek_rakim_m`, `hava_bolgesi`,
-`durum` (`acik|riskli|kapali`).
+Varlıklar (`seed/*`, `geo/*`) `GET /api/varliklar/{anahtar}` ile iner. Sunucu `ETag` ve
+`Cache-Control` döner, `If-None-Match` eşleşirse 304 verir. İstemci son sürümü IndexedDB'de tutar
+ve her açılışta ETag ile doğrular. Service worker uygulama kabuğunu ayrıca önbelleğe alır.
+<!-- TODO lead: verify (localStorage ara katmanı ve önbellek anahtarları kesinleşince güncelle) -->
 
-**Durum geçmişi** (ister 1.5): `{ yol_id, ne_zaman, kim, eski, yeni, gerekce }`
-— mock modda `store`'da, backend modda sunucuda tutulur.
+## 6. Test ve yayın
 
----
-
-## 4. "API" sözleşmesi (ister 1.7)
-
-`api.js` hem mock hem backend modda **aynı metot imzalarını** ve **aynı
-hata kodlarını** sunar. Mock modda kodlar simüle edilir, backend modda
-gerçek HTTP durumundan gelir. Backend yazıldığında bu sözleşmeyi birebir
-uygulayacak:
-
-| Metot | REST karşılığı | Başarı | Hata |
-| --- | --- | --- | --- |
-| `listSettlements({ilce, sortBy})` | `GET /yerlesimler` | 200 + liste | — |
-| `getSettlement(id)` | `GET /yerlesimler/:id` | 200 | **404** yoksa |
-| `listRoads({durum,tip,hava})` | `GET /yollar` | 200 + liste | — |
-| `getRoad(id)` | `GET /yollar/:id` | 200 | **404** yoksa |
-| `setRoadStatus(id,durum,gerekce,kim)` | `PATCH /yollar/:id` | 200 | **404** yoksa, **400** geçersiz durum |
-| `getRoadHistory(id)` | `GET /yollar/:id/gecmis` | 200 + liste | **404** yoksa |
-| `getGraph()` | `GET /graf` | 200 (düğüm+kenar) | — |
-
-Hatalar tipli atılır: `NotFoundError(404)`, `ValidationError(400)`. UI bunları
-yakalayıp anlamlı mesaj gösterir. Geçerli durumlar: `acik|riskli|kapali`
-dışındaki her şey 400.
-
----
-
-## 5. İster → çözüm eşlemesi (Modül 1, 15 puan)
-
-| İster | Nerede | Not |
-| --- | --- | --- |
-| 1.1 JSON içe aktar + kalıcı depo | `store.js` | ilk açılışta IndexedDB'ye tohumlama; "DB'yi sıfırla" düğmesi |
-| 1.2 Yerleşim listesi (ilçe filtre, rakım/nüfus sırala) | `views/settlements.js` | |
-| 1.3 Yol listesi (durum/tip/hava filtre) | `views/roads.js` | |
-| 1.4 Harita/graf, yollar renkli | `graph.js` + `views/map.js` | yeşil=acik, turuncu=riskli, kırmızı=kapali; SVG, bağımsız |
-| 1.5 Durum değiştir + geçmiş | `views/roads.js` + `store.js` | her değişiklik `{kim,ne_zaman,eski,yeni,gerekce}` |
-| 1.6 Yerleşim detayı (bağlı yollar + komşu) | `views/settlement-detail.js` | `graph.js` komşuluk |
-| 1.7 API + hata kodları | `api.js` | yukarıdaki sözleşme, 404/400 |
-| 1.8 README | `README.md` | kurulum + çalıştırma |
-
----
-
-## 6. Teknoloji
-
-- **Saf HTML + CSS + Vanilla JS (ES modülleri).** Framework yok, build yok,
-  bağımlılık yok → `index.html`'i açmak yeter, "sanal JS motoru" = tarayıcı.
-- Harita/graf **elle çizilen SVG** (harita kütüphanesi şart değil; lat/lon
-  basit projeksiyonla SVG'ye konur). Bağımsız, internet gerektirmez.
-- Kalıcı depo: **IndexedDB**, olmazsa `localStorage`.
-- Statik sunum: `python3 -m http.server` yeter (ES modülleri için `file://`
-  yerine `http://` gerekir).
-
-## 7. Genişleme (M2/M3)
-
-- `graph.js` içine **Dijkstra** eklenince "en yakın hastaneye güvenli rota"
-  (hava + rakım + durum ağırlıklı kenar maliyeti) tak-çalıştır gelir.
-- Backend gerçekleşince sadece `config.BACKEND_URL` doldurulur; `api.js`
-  arayüzü sabit olduğu için UI'da **tek satır bile değişmez**.
+Birim, altın dosya (eski JS ile eşlik), fuzz, race, Postgres/MinIO entegrasyon, kara kutu sözleşme
+paketi, compose e2e, kapsama eşiği ve satır sınırı denetimi CI'da koşar. `vX.Y.Z` etiketi
+`release.yml` ile çok mimarili imzalı ghcr.io imajlarını ve ikilileri üretir. Ayrıntı: `README.md`.

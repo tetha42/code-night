@@ -1,0 +1,11 @@
+{
+  "name": "kis-kalkani-frontend",
+  "private": true,
+  "type": "module",
+  "description": "Kış Kalkanı web arayüzü: vanilla ES modules, derleme adımı yok, bağımlılık yok.",
+  "scripts": {
+    "test": "node --test test/",
+    "check": "node scripts/check-syntax.mjs",
+    "precache": "node scripts/generate-precache-manifest.mjs"
+  }
+}

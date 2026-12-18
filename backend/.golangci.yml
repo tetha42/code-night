@@ -1,0 +1,41 @@
+version: "2"
+run:
+  timeout: 5m
+  tests: true
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - nilerr
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - copyloopvar
+    - durationcheck
+    - exhaustive
+    - rowserrcheck
+    - sqlclosecheck
+    - whitespace
+    - wastedassign
+    - perfsprint
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable-all: true
+      disable: [fieldalignment, shadow]
+    gosec:
+      excludes: [G104]
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck, unparam, perfsprint]
+formatters:
+  enable: [gofmt, goimports]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

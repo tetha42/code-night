@@ -1,7 +1,0 @@
-# Render üzerinde canlı demo (Dockerfile ile). PORT'u Render kendisi verir.
-services:
-  - type: web
-    name: kis-kalkani
-    runtime: docker
-    plan: free
-    healthCheckPath: /api/health
