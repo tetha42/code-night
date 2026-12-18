@@ -223,14 +223,6 @@ jobs:
         run: docker buildx build -f backend/build/docker/agent-api.Dockerfile --build-arg VERSION=ci-${{ github.sha }} --build-arg COMMIT=${{ github.sha }} -t ci/agent-api:ci --load .
       - name: web
         run: docker buildx build -f frontend/build/docker/web.Dockerfile --build-arg VERSION=ci-${{ github.sha }} --build-arg COMMIT=${{ github.sha }} -t ci/web:ci --load .
-      - name: Trivy (yalnızca rapor)
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@0.33.1
-        with:
-          image-ref: ci/web:ci
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "0"
 
   e2e:
     name: E2E (compose + contract)

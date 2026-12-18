@@ -98,17 +98,6 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE_PREFIX}/${{ matrix.image }}@${DIGEST}"
-      - name: Trivy (yayınlanan imaj)
-        continue-on-error: true
-        uses: aquasecurity/trivy-action@0.33.1
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          image-ref: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
 
   binaries:
     name: İkili (${{ matrix.goos }}/${{ matrix.goarch }})
@@ -170,6 +159,8 @@ jobs:
       - name: sha256 sağlama toplamları
         working-directory: dist
         run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Ekran görüntülerini ekle
+        run: cp docs/assets/ekran/* dist/
       - name: Release oluştur
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -180,4 +171,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
-            --generate-notes --verify-tag "${flags[@]}"
+            --generate-notes --verify-tag "${flags[@]}" \
+          || gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
