@@ -277,3 +277,38 @@ curl -i -X PATCH http://localhost:3000/api/yollar/Y01/durum \
 - **Geçmiş yalnızca eklenir,** güncellenmez veya silinmez (denetim izi).
 - **Aynı durumu tekrar göndermek 400 döner;** geçmişe anlamsız satır yazılmaz.
 - **Zaman damgaları** ISO 8601, UTC olarak saklanır; arayüzde yerel saate çevrilir.
+
+## İster tablosu — hangi ister nerede
+
+Üç modül tek projedir ve tek klasör yapısını paylaşır: `backend/` (çekirdek servis), `frontend/`
+(arayüz), `data/` (yarışma verisi). Ayrı klasör yalnız Modül 3'ün ikinci servisi içindir: `ajan/`.
+Yapılamayan ister yoktur; eksik kalan tek nokta tablonun altında yazılıdır.
+
+| İster | Durum | Dosya | Uç nokta / ekran |
+| --- | --- | --- | --- |
+| 1.1 JSON içe aktarma + kalıcı depo | yapıldı | `backend/db.js` | açılışta `data/*.json` → SQLite |
+| 1.2 Yerleşim listesi, filtre ve sıralama | yapıldı | `backend/server.js`, `frontend/js/views/settlements.js` | `GET /api/yerlesimler` · **Yerleşimler** |
+| 1.3 Yol listesi, filtreler | yapıldı | `backend/server.js`, `frontend/js/views/roads.js` | `GET /api/yollar` · **Yollar** |
+| 1.4 Harita, yollar duruma göre renkli | yapıldı | `frontend/js/views/map.js`, `map-gl.js` | `GET /api/graf` · **Harita** |
+| 1.5 Durum değiştirme + geçmiş | yapıldı | `backend/db.js`, `backend/server.js`, `frontend/js/views/roads.js` | `PATCH /api/yollar/:id/durum`, `GET /api/gecmis`, `GET /api/yollar/:id/gecmis` · **Geçmiş** |
+| 1.6 Yerleşim detayı: bağlı yollar, komşular | yapıldı | `backend/server.js`, `frontend/js/views/settlements.js` | `GET /api/yerlesimler/:id` |
+| 1.7 REST API, anlamlı hata kodları | yapıldı | `backend/server.js`, `backend/http-ortak.js` | `/api/*` (400, 404, 405, 415) |
+| 1.8 README | yapıldı | `README.md` | — |
+| 2.1 Saatlik hava | yapıldı | `backend/rotalar-m2.js`, `backend/depo-m2.js` | `GET /api/hava?ilce=&saat=` |
+| 2.2 Risk motoru | yapıldı | `backend/risk.js` | `GET /api/risk?saat=`, `GET /api/yollar/:id/risk?saat=` |
+| 2.3 En yakın hastane rotası | yapıldı | `backend/graf.js` | `GET /api/rota?kaynak=&arac=&saat=`, `GET /api/rota/koyler` |
+| 2.4 Haritada saatlik risk | yapıldı | `frontend/js/views/map-saat.js`, `frontend/js/risk-kurallari.js` | **Harita** → saat şeridi |
+| 2.5 Birim testleri | yapıldı | `backend/test/risk-rota.test.js`, `backend/test/m2.test.js`, `backend/test/harita.test.js` | `npm test` |
+| 2.6 Dallar ve Pull Request | yapıldı | `main`, `dev`, `feature/m2-risk-rota`, `feature/m2-saat-secici` | Pull Request 1, 2, 3 |
+| 2.7 Sürekli tümleştirme | yapıldı | `.github/workflows/test.yml` | her push ve Pull Request'te |
+| 3.1 İki servis + paylaşılan anahtar | yapıldı | `backend/ic.js`, `ajan/server.js` | `/ic/*` ve ajan `POST /sor` (anahtarsız 401) |
+| 3.2 Doğal dil sorusu → araç çağrısı → JSON | yapıldı | `ajan/akis.js`, `ajan/araclar.js`, `frontend/js/ajan/cozumle.js` | `POST /api/ajan/sor` · **Harita** → Karar ajanı |
+| 3.3 Sayılar motordan, yapay zeka uydurmaz | yapıldı | `frontend/js/ajan/gerekce.js` (`sayiDenetimi`), `ajan/yapay-zeka.js` | `/ic/rota`, `/ic/risk`, `/ic/koyler` |
+| 3.4 `docker compose up`, `/health`, adım logu | yapıldı | `docker-compose.yml`, `Dockerfile`, `ajan/Dockerfile` | `GET /health` (iki servis), `GET /api/ajan/adimlar` |
+| 3.5 Hava kesintisinde son bilinen veri | yapıldı | `ajan/araclar.js` (`SonHava`), `ajan/akis.js` | `POST /api/ajan/ariza`, cevapta `hava_verisi` |
+| S1 Fırtına uyarısı | yapıldı | `backend/kapatma.js` | `POST /api/kapatma/ice-aktar`, `GET /api/analiz/izole-koyler` |
+| S4 Valilik kararı (gece, çamur) | yapıldı | `backend/risk.js`, `frontend/js/risk-kurallari.js` | `GET /api/risk?saat=`, `GET /api/rota` |
+
+Eksik kalan: 3.2 ve 3.3'teki isteğe bağlı yapay zeka katmanı (`ANTHROPIC_API_KEY` verilirse
+gerekçeyi model yazar) gerçek API ile **denenmedi**, yalnız sahte bir API sunucusuyla sınandı.
+Teslim edilen kurulum anahtarsız, kural tabanlı çözümleyici ve şablon gerekçeyle çalışır.
