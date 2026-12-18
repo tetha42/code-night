@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="Mimari: tarayıcı çekirdek servise bağlanır; çekirdek soruyu paylaşılan anahtarla ajan servisine iletir; ajan yine anahtarla çekirdeğin iç uçlarını araç olarak çağırır">
+  <defs>
+    <marker id="ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#5fd4e8"/></marker>
+  </defs>
+  <rect width="1280" height="420" rx="18" fill="#0d1b2a"/>
+  <g font-family="'Segoe UI','Noto Sans','Helvetica Neue',Arial,sans-serif">
+    <!-- tarayıcı -->
+    <rect x="40" y="110" width="290" height="200" rx="14" fill="#13283c" stroke="#2c4a63" stroke-width="2"/>
+    <text x="64" y="150" font-size="14" letter-spacing="3" fill="#5fd4e8">TARAYICI</text>
+    <text x="64" y="186" font-size="24" font-weight="700" fill="#f4f9fc">Arayüz</text>
+    <text x="64" y="218" font-size="16" fill="#c5d5e2">frontend/ · saf HTML, CSS, JS</text>
+    <text x="64" y="244" font-size="16" fill="#c5d5e2">Harita, listeler, geçmiş,</text>
+    <text x="64" y="268" font-size="16" fill="#c5d5e2">saat şeridi, karar ajanı paneli</text>
+    <!-- çekirdek -->
+    <rect x="480" y="70" width="320" height="280" rx="14" fill="#13283c" stroke="#3ddc97" stroke-width="2"/>
+    <text x="504" y="110" font-size="14" letter-spacing="3" fill="#3ddc97">ÇEKİRDEK · :3000</text>
+    <text x="504" y="146" font-size="24" font-weight="700" fill="#f4f9fc">backend/</text>
+    <text x="504" y="180" font-size="16" fill="#c5d5e2">Veri: SQLite (node:sqlite)</text>
+    <text x="504" y="206" font-size="16" fill="#c5d5e2">Risk motoru: risk.js</text>
+    <text x="504" y="232" font-size="16" fill="#c5d5e2">Rota: graf.js (Dijkstra)</text>
+    <text x="504" y="258" font-size="16" fill="#c5d5e2">Açık uçlar: /api/*, /health</text>
+    <text x="504" y="284" font-size="16" fill="#c5d5e2">Anahtarlı iç uçlar: /ic/*</text>
+    <text x="504" y="322" font-size="14" fill="#8fa6b8">sayıları yalnız burası üretir</text>
+    <!-- ajan -->
+    <rect x="950" y="110" width="290" height="200" rx="14" fill="#13283c" stroke="#f5a623" stroke-width="2"/>
+    <text x="974" y="150" font-size="14" letter-spacing="3" fill="#f5a623">AJAN · :3100</text>
+    <text x="974" y="186" font-size="24" font-weight="700" fill="#f4f9fc">ajan/</text>
+    <text x="974" y="218" font-size="16" fill="#c5d5e2">Soruyu çözümler,</text>
+    <text x="974" y="244" font-size="16" fill="#c5d5e2">çekirdeği araç olarak çağırır,</text>
+    <text x="974" y="268" font-size="16" fill="#c5d5e2">gerekçeyi yazar, adımı loglar</text>
+    <!-- oklar -->
+    <g stroke="#5fd4e8" stroke-width="2.5" fill="none" marker-end="url(#ok)">
+      <path d="M330 210 H474"/>
+      <path d="M800 170 H944"/>
+      <path d="M950 260 H806"/>
+    </g>
+    <g font-size="14" fill="#c5d5e2" text-anchor="middle">
+      <text x="402" y="198">/api/*</text>
+      <text x="875" y="158">soru + anahtar</text>
+      <text x="875" y="282">/ic/* + anahtar</text>
+    </g>
+    <text x="640" y="392" font-size="15" fill="#8fa6b8" text-anchor="middle">Paylaşılan anahtar: SERVIS_ANAHTARI ortam değişkeni, X-Servis-Anahtari başlığı. Anahtarsız istek 401 alır.</text>
+  </g>
+</svg>

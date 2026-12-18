@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Kış Kalkanı: Bitlis kış yolları karar destek sistemi">
+  <defs>
+    <linearGradient id="zemin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1522"/>
+      <stop offset="1" stop-color="#11263a"/>
+    </linearGradient>
+    <linearGradient id="dag" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8f1f7" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#1b3247" stop-opacity=".0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="360" rx="18" fill="url(#zemin)"/>
+  <!-- dağ silüeti -->
+  <path d="M640 360 L760 210 L820 262 L900 150 L960 228 L1040 118 L1120 240 L1180 190 L1280 300 L1280 360 Z" fill="url(#dag)"/>
+  <path d="M900 150 L928 188 L906 182 L888 204 L876 184 Z M1040 118 L1072 166 L1046 158 L1026 184 L1012 158 Z" fill="#f4f9fc" opacity=".8"/>
+  <!-- yol ağı: açık / riskli / kapalı -->
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M700 318 C760 300 790 280 850 286 S960 250 1010 262" stroke="#3ddc97"/>
+    <path d="M1010 262 C1060 250 1090 226 1130 232" stroke="#f5a623" stroke-dasharray="14 10"/>
+    <path d="M1130 232 C1170 226 1200 252 1238 246" stroke="#ff5a5f" stroke-dasharray="4 10"/>
+    <path d="M850 286 C870 316 920 326 960 330" stroke="#3ddc97"/>
+  </g>
+  <g fill="#0a1522" stroke="#e8f1f7" stroke-width="3">
+    <circle cx="700" cy="318" r="8"/><circle cx="850" cy="286" r="8"/><circle cx="1010" cy="262" r="8"/>
+    <circle cx="1130" cy="232" r="8"/><circle cx="1238" cy="246" r="8"/><circle cx="960" cy="330" r="8"/>
+  </g>
+  <!-- kar taneleri -->
+  <g fill="#e8f1f7" opacity=".7">
+    <circle cx="720" cy="70" r="2.5"/><circle cx="810" cy="120" r="2"/><circle cx="930" cy="60" r="3"/>
+    <circle cx="1100" cy="70" r="2"/><circle cx="1190" cy="130" r="2.5"/><circle cx="1010" cy="40" r="2"/>
+    <circle cx="660" cy="170" r="2"/><circle cx="1240" cy="60" r="3"/><circle cx="860" cy="40" r="2"/>
+  </g>
+  <!-- kalkan -->
+  <g transform="translate(72 84)">
+    <path d="M44 0 L88 16 V52 C88 82 68 102 44 112 C20 102 0 82 0 52 V16 Z" fill="#11263a" stroke="#5fd4e8" stroke-width="3"/>
+    <g stroke="#5fd4e8" stroke-width="3.5" stroke-linecap="round">
+      <path d="M44 28 V84 M20 42 L68 70 M68 42 L20 70"/>
+      <path d="M44 28 l-7 8 M44 28 l7 8 M44 84 l-7 -8 M44 84 l7 -8"/>
+    </g>
+  </g>
+  <g font-family="'Segoe UI','Noto Sans','Helvetica Neue',Arial,sans-serif" fill="#f4f9fc">
+    <text x="188" y="118" font-size="15" letter-spacing="5" fill="#5fd4e8">CODE NIGHT · BİTLİS</text>
+    <text x="186" y="182" font-size="64" font-weight="700">Kış Kalkanı</text>
+    <text x="188" y="226" font-size="23" fill="#c5d5e2">Kar yağarken hangi yol açık, ambulans hangi hastaneye</text>
+    <text x="188" y="256" font-size="23" fill="#c5d5e2">hangi yoldan gider?</text>
+  </g>
+  <g font-family="'Segoe UI','Noto Sans','Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="600">
+    <g transform="translate(188 290)"><circle cx="7" cy="-5" r="7" fill="#3ddc97"/><text x="22" y="0" fill="#c5d5e2">açık</text></g>
+    <g transform="translate(268 290)"><circle cx="7" cy="-5" r="7" fill="#f5a623"/><text x="22" y="0" fill="#c5d5e2">riskli</text></g>
+    <g transform="translate(352 290)"><circle cx="7" cy="-5" r="7" fill="#ff5a5f"/><text x="22" y="0" fill="#c5d5e2">kapalı</text></g>
+  </g>
+</svg>

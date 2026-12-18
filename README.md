@@ -1,10 +1,149 @@
-# Kış Kalkanı
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Kış Kalkanı: kar yağarken hangi yol açık, ambulans hangi hastaneye hangi yoldan gider? Bitlis kış yolları karar destek sistemi." width="100%">
+</p>
 
-Bitlis'in köy ve ilçe yollarını tanıyan bir karar destek sistemi. Yerleşimleri ve
-yolları listeler, haritada yolları durumuna göre renklendirir, yol durumunun elle
-değiştirilmesini sağlar ve her değişikliği geçmişe yazar.
+<p align="center">
+  <b>Bitlis'in 23 yerleşimini ve 30 yolunu tanıyan karar destek sistemi. Saat saat hangi yolun kapanacağını hesaplar, ambulansı en yakın hastaneye götüren yolu bulur ve "neden bu yol?" sorusunu Türkçe cevaplar.</b>
+</p>
 
-Bu depo **Modül 1 — Temel sistem** ile **Modül 2 — Risk motoru ve rota**'yı içerir.
+<p align="center">
+  <a href="https://github.com/tetha42/code-night/actions/workflows/test.yml"><img alt="Testler" src="https://github.com/tetha42/code-night/actions/workflows/test.yml/badge.svg?branch=main"></a>
+  <a href="https://tetha42.github.io/code-night/"><img alt="Canlı demo" src="https://img.shields.io/badge/canl%C4%B1%20demo-a%C3%A7%C4%B1k-3ddc97"></a>
+  <img alt="346 test" src="https://img.shields.io/badge/test-346%20ge%C3%A7iyor-2ea44f">
+  <img alt="Node.js 24 ve üstü" src="https://img.shields.io/badge/Node.js-24%2B-5fa04e">
+  <img alt="Bağımlılık yok" src="https://img.shields.io/badge/ba%C4%9F%C4%B1ml%C4%B1l%C4%B1k-0-5fd4e8">
+  <img alt="Docker Compose" src="https://img.shields.io/badge/docker%20compose-2%20servis-2496ed">
+</p>
+
+<p align="center">
+  <a href="#kış-kalkanı-nedir">Nedir?</a> ·
+  <a href="#ekran-görüntüleri">Ekranlar</a> ·
+  <a href="#neler-yapar">Neler yapar?</a> ·
+  <a href="#nasıl-çalışır">Nasıl çalışır?</a> ·
+  <a href="#neyi-yapmaz">Neyi yapmaz?</a> ·
+  <a href="#kurulum-ve-çalıştırma">Kurulum</a> ·
+  <a href="#api">API</a> ·
+  <a href="#ister-tablosu">İster tablosu</a>
+</p>
+
+> 🔗 **Canlı demo: <https://tetha42.github.io/code-night/>**
+> Kurulum gerekmez, tarayıcıda açılır. Orada sunucu yoktur; aynı kurallar tarayıcıda çalışır ve
+> sayfa bunu "Demo modu" diye belirtir. İki servisli gerçek kurulum için: `docker compose up --build`.
+
+---
+
+## Kış Kalkanı nedir?
+
+Bitlis'te kış sert geçer: gece kar bastırır, bir köy yolu kapanır, sabah o köyden hasta çıkar.
+Yetkilinin o anda bilmesi gereken üç şey vardır: **hangi yollar kapalı, hangi köyler kopuk,
+ambulans nereden gider.**
+
+**Kış Kalkanı bu üç soruyu cevaplar.** Yol verisini ve 24 saatlik hava tahminini alır, her yol
+için saat saat risk puanı hesaplar, haritayı buna göre boyar ve her köy için en yakın hastaneye
+giden yolu bulur.
+
+- **Kurulum derdi yok:** `npm install` yok, harici paket yok; Node.js'in yerleşik modülleri yeter.
+- **Sayılar hesaptan gelir:** rota, maliyet ve risk puanı kurallı bir motordan çıkar; hiçbiri tahmin değildir.
+- **Soru sorulabilir:** "Saat 10'da Taşlıyamaç'tan ambulans çıkarsa hangi hastaneye gider?" yazarsınız, gerekçesiyle cevap alırsınız.
+
+> **Kısaca:** kar yağarken harita yalan söylemez, ambulans yolda kalmaz.
+
+---
+
+## Ekran görüntüleri
+
+<p align="center">
+  <img src="docs/assets/ekran/harita.jpg" alt="Harita: 3 boyutlu arazide Bitlis'in yolları durumuna göre renkli; solda açık, riskli, kapalı sayıları ve ulaşılabilirlik göstergesi, altta saat şeridi" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/ekran/kar-ortusu.jpg" alt="Kar örtüsü açık, saat 04:00: arazi karla kaplı, 14 yol kapalı, 12 yol riskli, göller boyanmamış"></td>
+    <td width="50%"><img src="docs/assets/ekran/karar-ajani.jpg" alt="Karar ajanı paneli: Taşlıyamaç sorusuna Mutki, 17 birim, Y18 sonra Y17 cevabı ve gerekçe satırları"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Kar örtüsü: arazi, seçili saatin kar verisine göre beyaza bürünür</sub></td>
+    <td align="center"><sub>Karar ajanı: soru, cevap, rota ve gerekçe tek kartta</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/ekran/ulasilamaz.jpg" alt="Ulaşılamaz durumu: saat 07:00'de Çatakbaşı'ndan hiçbir hastaneye yol yok; önünü kesen yollar Y09, Y10, Y12 ve hava verisinin son bilinen kayıt olduğu uyarısı" width="100%">
+</p>
+
+<sub>Görüntüler geliştirme sırasında alınmıştır; canlıdaki görünüm küçük ayrıntılarda farklı olabilir.</sub>
+
+---
+
+## Neler yapar?
+
+### 🗺️ Harita
+Yollar gerçek güzergâhlarını izler ve durumuna göre boyanır: **yeşil** açık, **turuncu** riskli,
+**kırmızı** kapalı. Zemin 3 boyutlu arazi ve uydu görüntüsüdür. İnternet ya da WebGL yoksa harita
+kendiliğinden elle çizilmiş şema görünümüne düşer.
+
+### ⏱️ Saat saat risk
+Alttaki saat şeridinde bir saat seçin ya da oynatın: harita o saatin hava verisine göre yeniden
+boyanır, kaç yolun kapandığı ve kaç köyün hastaneye ulaşabildiği anında güncellenir. Bir yola
+tıklayınca puanın nereden geldiğini (yol tipi, kar, rüzgâr, rakım, buzlanma, gece, çamur) görürsünüz.
+
+### 🚑 En yakın hastane
+Bir köy ve bir araç seçin: sistem en düşük maliyetli hastaneyi ve yol sırasını verir. Standart
+araç yalnız açık yollardan, 4x4 ambulans açık ve riskli yollardan gider; riskli yolun maliyeti 1,5
+katıdır. Yol yoksa "ULAŞILAMAZ" der ve önünü kesen yolları gösterir.
+
+### 🤖 Karar ajanı
+Soruyu Türkçe yazarsınız; ajan soruyu çözümler, çekirdek servisi araç olarak çağırır ve cevabı
+gerekçesiyle JSON olarak döner. Hava servisi çökerse ajan çökmez: son bildiği veriyle cevaplar ve
+bunu cevapta açıkça söyler.
+
+### ❄️ Kar örtüsü
+Üst çubuktaki düğme araziyi seçili saatin kar derinliğine göre karla kaplar; kar yağan saatlerde
+kar taneleri düşer. Bu, veriden türetilen temsili bir görünümdür.
+
+### 📝 Durum değiştirme ve geçmiş
+Yetkili bir yolu elle açık, riskli ya da kapalı yapar; kim, ne zaman, neden değiştirdi, hepsi
+geçmişe yazılır; geçmişe yalnızca eklenir, kayıt güncellenmez. Elle kapatılan yol, hava ne derse desin kapalı kalır.
+
+---
+
+## Nasıl çalışır?
+
+<p align="center">
+  <img src="docs/assets/mimari.svg" alt="Mimari: tarayıcı çekirdek servise bağlanır; çekirdek soruyu paylaşılan anahtarla ajan servisine iletir; ajan yine anahtarla çekirdeğin iç uçlarını araç olarak çağırır" width="100%">
+</p>
+
+- **Risk puanı toplanır.** Yol tipi, kar, rüzgâr, rakım, buzlanma, gece ve çamur puanları toplanır:
+  0–2 açık, 3–4 riskli, 5 ve üzeri kapalı. Kurallar tek dosyada, saf fonksiyonlardır (`backend/risk.js`).
+- **Rota Dijkstra ile bulunur.** Eşit maliyette hangi yolun seçileceği de kurala bağlıdır; aynı
+  soru her zaman aynı cevabı verir (`backend/graf.js`).
+- **Ajan sayı üretmez.** Yazılan her cümle bir denetimden geçer: metindeki bir sayı ya da yol
+  kimliği motorun verisinde yoksa metin atılır, şablon kullanılır.
+- **İki servis birbirine anahtarla güvenir.** Anahtarsız istek 401 alır; karşılaştırma sabit
+  sürelidir.
+- **Tarayıcıdaki kopya sunucuyla aynı sonucu verir.** Canlı demo aynı kuralları tarayıcıda
+  çalıştırır; testler 720 risk ve 768 rota sonucunu sunucuyla birebir karşılaştırır.
+
+## Neyi yapmaz?
+
+Bir karar destek sisteminde en tehlikeli şey olduğundan fazlasını vaat etmektir. Kış Kalkanı'nın
+**yapmadıkları:**
+
+> ⚠️ **Gerçek hava servisine bağlı değildir.** Hava verisi yarışmanın verdiği 24 saatlik dosyadır
+> (7 ilçe, 15 Ocak 2027). Canlı tahmin çekilmez.
+
+- **Kar örtüsü bir uydu haritası değildir.** İlçe kar derinliği ve arazi yüksekliğinden türetilen
+  temsili bir görünümdür; ekranda da böyle yazar.
+- **Yapay zeka katmanı gerçek API ile denenmedi.** `ANTHROPIC_API_KEY` verilirse gerekçeyi model
+  yazar; bu yol yalnız sahte bir API sunucusuyla sınandı. Teslim edilen kurulum anahtarsız, kural
+  tabanlı çalışır.
+- **Kullanıcı girişi yoktur.** Durum değiştiren kişi adını kendi yazar; kimlik doğrulanmaz.
+- **Canlı demo iki servisi göstermez.** Orada sunucu olmadığı için `/health` uçları ve servisler
+  arası anahtar yalnız yerelde ya da Docker ile görülür.
+- **Ajan dört tür soruyu anlar:** rota, tek yolun durumu, kapalı yollar, ulaşılamayan köyler.
+  Anlamadığı soruda bunu söyler ve örnek verir; uydurmaz.
+
+---
 
 ## Gereksinimler
 
@@ -54,13 +193,19 @@ adresinde açılır. Ayar gerekmez; anahtar ve portları değiştirmek için `.e
 data/                  tohum veri (JSON)
 backend/db.js          SQLite şeması, içe aktarma, tüm sorgular
 backend/server.js      HTTP sunucusu: REST API (/api) + statik arayüz (/)
-backend/test/          API testleri (node:test)
+backend/risk.js        risk motoru (saf fonksiyonlar)
+backend/graf.js        en yakın hastane rotası (Dijkstra)
+backend/ic.js          anahtarlı iç uçlar ve ajan vekili (Modül 3)
+backend/test/          çekirdek testleri (node:test)
+ajan/                  karar ajanı servisi (Modül 3) ve testleri
 frontend/index.html    arayüz iskeleti
 frontend/js/core.js    API erişim katmanı + ortak arayüz yardımcıları
 frontend/js/app.js     hash tabanlı yönlendirici
 frontend/js/demo-source.js  sunucu yokken tarayıcı içi veri kaynağı (canlı demo)
 frontend/js/views/     ekranlar: harita, yerleşimler, yollar, geçmiş
+frontend/js/ajan/      soru çözümleyici ve gerekçe yazıcı (ajan ve tarayıcı ortak kullanır)
 frontend/geo/          yolların gerçek güzergâh geometrisi
+docs/assets/           README görselleri
 docs/KAGIT_KONTROL.md  kod anlatımı için çalışma kâğıdı
 ```
 
@@ -277,6 +422,8 @@ curl -i -X PATCH http://localhost:3000/api/yollar/Y01/durum \
 - **Geçmiş yalnızca eklenir,** güncellenmez veya silinmez (denetim izi).
 - **Aynı durumu tekrar göndermek 400 döner;** geçmişe anlamsız satır yazılmaz.
 - **Zaman damgaları** ISO 8601, UTC olarak saklanır; arayüzde yerel saate çevrilir.
+
+<a id="ister-tablosu"></a>
 
 ## İster tablosu — hangi ister nerede
 
